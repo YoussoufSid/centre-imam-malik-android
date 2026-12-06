@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=39";
-import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=39";
+import { startFrench } from "./i18n.js?v=40";
+import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=40";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=39";
+import { firebaseConfig } from "./firebase-config.js?v=40";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -391,8 +391,20 @@ function qrSvg(text) {
 }
 /** Bilingual (Arabic / French) ID card. French text uses a Latin font (class "fr"). */
 const fr = (t) => `<span class="fr">${esc(t)}</span>`;
-function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows, cls = "" }) {
+function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows, cls = "", bi = false }) {
   const year = yearLabel(currentMonth());
+  if (bi) {   // bilingual rows: Arabic (label: value) on the right, French (Label : value) on the opposite side
+    const blank = '<span class="blank-fill"></span>';
+    const brow = ([arL, frL, arV, frV]) => `<div class="idc-bi"><span class="b-ar">${arL}: <b>${arV || blank}</b></span><span class="b-fr fr">${frL} : <b>${frV === null ? "" : frV || blank}</b></span></div>`;
+    return `<div class="idcard bi ${cls}"><div class="idc-head"><img src="logo.png" alt=""><div class="idc-titles"><b>${esc(state.settings.name || DEFAULT_NAME)}</b>
+      <em class="fr">${CENTRE_FR}</em><span class="idc-kind">${kindAr} <i class="fr">${kindFr}</i> • ${fr(year)}</span></div></div>
+    <div class="idc-body"><div class="idc-info">${rows.map(brow).join("")}</div>
+      <div class="idc-side"><div class="idc-photo">${safePhoto(photo) ? `<img src="${safePhoto(photo)}" alt="">` : `<span>الصورة</span>${fr("Photo")}`}</div>
+        <div class="idc-no">${fr("N° " + number)}</div>${qrSvg(qr)}</div></div>
+    <div class="idc-foot"><div>📍 ${esc(state.settings.address || "داودابوغو، باماكو")} — ${fr("Daoudabougou, Bamako")}</div>
+      <div>${[state.settings.phone && fr("☎ " + state.settings.phone), state.settings.email && fr("✉ " + state.settings.email)].filter(Boolean).join(" • ")
+        || `العام الدراسي ${fr(year)} • ${fr("Année scolaire " + year)}`}</div></div></div>`;
+  }
   const row = ([ar, frLabel, v]) => v ? `<div class="idc-row"><span class="lbl">${ar} <span class="fr">${frLabel}</span></span><span class="val">${v}</span></div>` : "";
   return `<div class="idcard ${cls}"><div class="idc-head"><img src="logo.png" alt=""><div class="idc-titles"><b>${esc(state.settings.name || DEFAULT_NAME)}</b>
       <em class="fr">${CENTRE_FR}</em><span class="idc-kind">${kindAr} <i class="fr">${kindFr}</i> • ${fr(year)}</span></div></div>
@@ -403,10 +415,12 @@ function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows
       <div>${[state.settings.phone && fr("☎ " + state.settings.phone), state.settings.email && fr("✉ " + state.settings.email)].filter(Boolean).join(" • ")
         || `العام الدراسي ${fr(year)} • ${fr("Année scolaire " + year)}`}</div></div></div>`;
 }
-const cardHtml = (s) => idCardHtml({ kindAr: "بطاقة طالب", kindFr: "Carte d'élève", name: s.name, nameFr: s.nameFr, number: studentNumber(s.id), photo: s.photo,
-  qr: qrText(s), rows: [["الحلقة", "Groupe", esc(s.group || "")], ["المعلم", "Enseignant", esc(s.teacher || "")],
-    ["الميلاد", "Né(e) le", s.birthDate ? fr(frDate(s.birthDate)) : ""], ["هاتف ولي الأمر", "Tuteur", s.phone ? fr(s.phone) : '<span class="blank-fill"></span>'],
-    ["التسجيل", "Inscription", s.enrollmentDate ? fr(frDate(s.enrollmentDate)) : ""]] });
+const cardHtml = (s) => idCardHtml({ kindAr: "بطاقة طالب", kindFr: "Carte d'élève", name: s.name, number: studentNumber(s.id), photo: s.photo, qr: qrText(s), bi: true,
+  rows: [["الاسم", "Nom et prénom", esc(s.name), esc(s.nameFr || "")], ["الحلقة", "Groupe", esc(s.group || ""), null],
+    ["المعلم", "Enseignant", esc(s.teacher || ""), null],
+    ["الميلاد", "Né(e) le", s.birthDate ? fr(frDate(s.birthDate)) : "", s.birthDate ? fr(frDate(s.birthDate)) : ""],
+    ["هاتف الولي", "Tuteur", s.phone ? fr(s.phone) : "", s.phone ? fr(s.phone) : ""],
+    ["التسجيل", "Inscription", s.enrollmentDate ? fr(frDate(s.enrollmentDate)) : "", s.enrollmentDate ? fr(frDate(s.enrollmentDate)) : ""]] });
 /** Staff card number: "staff_1" → "E001"; generated ids → last 6 characters (same rule as the app). */
 const STAFF_FR = { "مدرس": "Enseignant", "إداري": "Administration", "مراقب": "Surveillant", "عامل": "Agent" };
 const staffCardHtml = (t) => idCardHtml({ kindAr: "بطاقة موظف", kindFr: "Carte professionnelle", name: t.name, number: staffNumber(t.id), photo: t.photo,
@@ -430,10 +444,11 @@ const cardBackHtml = (s) => `<div class="idcard back"><div class="idc-head"><img
     <div class="idc-side">${qrSvg(qrText(s))}<div class="idc-no">${fr("N° " + studentNumber(s.id))}</div></div></div>
   <div class="idc-foot"><div>${fr("Le directeur")} — المدير ${esc(state.settings.director || "")}</div><div>${esc(state.settings.address || "داودابوغو، باماكو")}</div></div></div>`;
 /** Unified exit-permit card (printed by the administration for students allowed to leave the centre). */
-const permitHtml = (s) => idCardHtml({ kindAr: "بطاقة إذن الخروج", kindFr: "Autorisation de sortie", name: s.name, nameFr: s.nameFr, number: studentNumber(s.id), photo: s.photo,
-  qr: qrText(s), rows: [["الحلقة", "Groupe", esc(s.group || "")], ["الدوام", "Régime", esc(s.boarding || "")],
-    ["ولي الأمر", "Tuteur", s.phone ? fr(s.phone) : '<span class="blank-fill"></span>'],
-    ["التاريخ والساعة", "Date / heure", '<span class="blank-fill"></span>']], cls: "permit" });
+const permitHtml = (s) => idCardHtml({ kindAr: "بطاقة إذن الخروج", kindFr: "Autorisation de sortie", name: s.name, number: studentNumber(s.id), photo: s.photo, qr: qrText(s), cls: "permit", bi: true,
+  rows: [["الاسم", "Nom et prénom", esc(s.name), esc(s.nameFr || "")], ["الحلقة", "Groupe", esc(s.group || ""), null],
+    ["الدوام", "Régime", esc(s.boarding || ""), null],
+    ["هاتف الولي", "Tuteur", s.phone ? fr(s.phone) : "", s.phone ? fr(s.phone) : ""],
+    ["التاريخ والساعة", "Date et heure", "", ""]] });
 const FACES_KEY = "cardFaces";
 function printCards(list) {
   if (!list.length) { toast("لا يوجد طلاب"); return; }
