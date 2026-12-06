@@ -59,11 +59,19 @@ fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, 
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
     var boardingFilter by remember { mutableStateOf<String?>(null) }
+    var statusFilter by remember { mutableStateOf<String?>("نشط") }
+    var permitOnly by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf("الاسم") }
     val groups = state.students.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
     val shown = state.students.filter { s ->
-        (query.isBlank() || s.name.contains(query.trim(), true) || s.phone.contains(query.trim())) &&
+        (query.isBlank() || s.name.contains(query.trim(), true) || s.nameFr.contains(query.trim(), true) || s.phone.contains(query.trim())) &&
+            (statusFilter == null || s.status == statusFilter) && (!permitOnly || s.exitPermit) &&
             (group == null || s.group == group) && (boardingFilter == null || s.boarding == boardingFilter)
-    }
+    }.let { l -> when (sort) {
+        "الأحزاب" -> l.sortedByDescending { it.hizbs }
+        "الحلقة" -> l.sortedWith(compareBy({ it.group.ifBlank { "￿" } }, { it.name }))
+        else -> l.sortedBy { it.name }
+    } }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         if (me.isStaff) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,6 +89,13 @@ fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, 
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(group == null, { group = null }, { Text("الكل (${state.students.size})") })
                 groups.forEach { g -> FilterChip(group == g, { group = if (group == g) null else g }, { Text(g) }) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf<String?>("نشط", "متوقف", null).forEach { st ->
+                    FilterChip(statusFilter == st, { statusFilter = st }, { Text(st ?: "كل الحالات") })
+                }
+                if (state.students.any { it.exitPermit }) FilterChip(permitOnly, { permitOnly = !permitOnly }, { Text("🚪 إذن خروج") })
+                listOf("الاسم", "الحلقة", "الأحزاب").forEach { k -> FilterChip(sort == k, { sort = k }, { Text("ترتيب: $k") }) }
             }
             if (state.students.any { it.boarding.isNotBlank() }) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {

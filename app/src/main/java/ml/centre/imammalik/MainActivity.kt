@@ -252,6 +252,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
     val quickActions = buildList {
         if (me.isStaff) {
             add(QuickAction("تسجيل الحضور", Icons.Default.FactCheck) { goTo("الحضور") })
+            add(QuickAction("المتابعة اليومية", Icons.Default.Checklist) { open(Screens.FOLLOW) })
             add(QuickAction("تسميع جديد", Icons.Default.MenuBook) { quickLogOpen = true })
             add(QuickAction("إضافة طالب", Icons.Default.PersonAdd) { addOpen = true })
             add(QuickAction("إدخال درجات", Icons.Default.School) { open(Screens.GRADES) })
@@ -531,6 +532,7 @@ private fun HomeScreen(state: AppState, me: AppUser, quickActions: List<QuickAct
                 }
             }
         }
+        if (quickActions.isNotEmpty()) item { QuickActions(quickActions) }
         if (state.announcements.isNotEmpty()) {
             item { Text("الإعلانات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             items(state.announcements.take(5).size) { i ->
@@ -547,7 +549,16 @@ private fun HomeScreen(state: AppState, me: AppUser, quickActions: List<QuickAct
         }
         if (me.isAdmin) item { ArrearsAlertCard(state, onFinance) }
         if (me.isStaff) item { FollowUpHomeCard(state, onReport, onCalendar) }
-        if (quickActions.isNotEmpty()) item { QuickActions(quickActions) }
+        if (me.isStaff && active.any { it.boarding.isNotBlank() }) item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("الطلاب حسب الدوام", fontWeight = FontWeight.Bold, color = Green)
+                    Boarding.all.forEach { b -> Text("$b: ${active.count { it.boarding == b }}", fontSize = 14.sp) }
+                    val unset = active.count { it.boarding.isBlank() }
+                    if (unset > 0) Text("غير محدد: $unset", fontSize = 13.sp, color = SubText)
+                }
+            }
+        }
         item { DuaCard() }
         if (me.isStaff) {
             item { Text("ملخص اليوم • ${ltr(today())}", fontSize = 20.sp, fontWeight = FontWeight.Bold) }

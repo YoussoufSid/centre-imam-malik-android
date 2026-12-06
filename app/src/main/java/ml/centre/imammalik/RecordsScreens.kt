@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,7 +23,13 @@ import androidx.compose.ui.window.Dialog
 
 @Composable
 fun AttendanceScreen(state: AppState) {
-    val active = state.students.filter { it.status == "نشط" }
+    var group by rememberSaveable { mutableStateOf("") }
+    var boarding by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    val allActive = state.students.filter { it.status == "نشط" }
+    val groups = allActive.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
+    val active = allActive.filter { (group == "" || it.group == group) && (boarding == "" || it.boarding == boarding) &&
+        (query.isBlank() || it.name.contains(query.trim(), true) || it.nameFr.contains(query.trim(), true)) }
     val byStudent = state.dayAttendance.associateBy { it.studentId }
     val isToday = state.attendanceDate == today()
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -39,11 +46,18 @@ fun AttendanceScreen(state: AppState) {
             AttendanceStatus.all.forEach { st -> Text("$st: ${counts[st]}", fontSize = 13.sp) }
             Text("بلا تسجيل: ${active.count { it.id !in byStudent }}", fontSize = 13.sp, color = Color.Gray)
         }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("بحث بالاسم") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, null) })
+        if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(group == "", { group = "" }, { Text("كل الحلقات") })
+            groups.forEach { g -> FilterChip(group == g, { group = if (group == g) "" else g }, { Text(g, maxLines = 1) }) }
+        }
+        if (allActive.any { it.boarding.isNotBlank() }) BoardingChips(boarding, allActive) { boarding = it }
         if (active.isNotEmpty()) OutlinedButton(onClick = { state.markAllPresent(active) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.DoneAll, null); Spacer(Modifier.width(6.dp)); Text("تسجيل حضور الجميع غير المسجلين")
         }
         if (active.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("لا يوجد طلاب نشطون", color = Color.Gray)
+            Text(if (allActive.isEmpty()) "لا يوجد طلاب نشطون" else "لا توجد نتائج", color = Color.Gray)
         } else LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(active, key = { it.id }) { s ->
                 val current = byStudent[s.id]?.status
@@ -51,7 +65,7 @@ fun AttendanceScreen(state: AppState) {
                     Column(Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(s.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            if (s.group.isNotBlank()) Text(s.group, color = Color.Gray, fontSize = 12.sp)
+                            Text(listOf(s.group, s.boarding).filter { it.isNotBlank() }.joinToString(" • "), color = Color.Gray, fontSize = 12.sp)
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AttendanceStatus.all.forEach { st ->

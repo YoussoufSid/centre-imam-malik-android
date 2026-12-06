@@ -354,10 +354,11 @@ private fun RemindersTab(state: AppState, openProfile: (String) -> Unit) {
     var payments by remember { mutableStateOf<List<Payment>?>(null) }
     LaunchedEffect(state.monthPayments, state.registrationPayments) { state.loadMonths(months.first(), months.last()) { p, _ -> payments = p } }
     var group by rememberSaveable { mutableStateOf("") }
+    var boarding by rememberSaveable { mutableStateOf("") }
     var perPage by rememberSaveable { mutableIntStateOf(4) }
     val groups = state.students.filter { it.status == "نشط" }.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
     val all = studentsWithArrears(state.students, months, payments.orEmpty(), now, Centre.feeDueDay)
-    val list = all.filter { group == "" || it.student.group == group }
+    val list = all.filter { (group == "" || it.student.group == group) && (boarding == "" || it.student.boarding == boarding) }
     val dueDay = Centre.feeDueDay
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         if (payments == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -369,6 +370,7 @@ private fun RemindersTab(state: AppState, openProfile: (String) -> Unit) {
                 groups.forEach { g -> FilterChip(group == g, { group = g }, { Text(g, maxLines = 1) }) }
             }
         }
+        if (state.students.any { it.boarding.isNotBlank() }) item { BoardingChips(boarding) { boarding = it } }
         item {
             Text("عدد التذكيرات في ورقة A4:", fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
