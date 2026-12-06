@@ -284,6 +284,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
             // Mobile data is expensive: with «Wi-Fi only» (default) the update waits for Wi-Fi and the banner is shown instead.
             val allowed = !(UpdatePref.wifiOnly && isMeteredNow(context))
             if (allowed && android.os.SystemClock.elapsedRealtime() - openedAt < 90_000) runUpdate(context, manual = false)
+            else if (!allowed) UpdateState.notice = "يتوفر إصدار جديد، لكن التحديث التلقائي ينتظر Wi-Fi لتوفير الإنترنت. اضغط «تحديث» في الشريط أدناه لتحديثه الآن عبر بيانات الهاتف."
         }
     }
     // Coming back to the app after a while: look for a new version again (the banner appears if there is one).
@@ -326,7 +327,19 @@ private fun Dashboard(state: AppState, me: AppUser) {
                                     else -> "أنت تستخدم أحدث إصدار (${BuildConfig.VERSION_NAME}) ✅"
                                 }
                             }
-        }
+                        })
+                        add(MenuEntry("لوحة الحاسوب", Icons.Default.Computer) {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(WEB_DASHBOARD_URL))) }
+                        })
+                        add(MenuEntry(if (UpdatePref.wifiOnly) "☑ التحديث التلقائي عبر Wi-Fi فقط" else "☐ التحديث التلقائي عبر Wi-Fi فقط",
+                            Icons.Default.Wifi) { UpdatePref.toggle(context) })
+                        add(MenuEntry(if (ThemePref.dark) "الوضع النهاري" else "الوضع الليلي",
+                            if (ThemePref.dark) Icons.Default.LightMode else Icons.Default.DarkMode) { ThemePref.toggle(context) })
+                        add(MenuEntry(if (Lang.fr) "العربية" else "Français", Icons.Default.Language) { Lang.toggle(context) })
+                        add(MenuEntry("حول التطبيق", Icons.Default.Info) { aboutOpen = true })
+                        add(MenuEntry("تسجيل الخروج", Icons.Default.Logout) { logoutOpen = true })
+    }
     val centreTabs = tabs.mapIndexed { i, t -> DrawerItem(t.title, t.icon, onMain && tab == i) { screen = null; profileId = null; tab = i } }
     val inCentre = setOf("الحلقات", "المتابعة اليومية", "التقويم الدراسي", "الإحصائيات")
     val inAdmin = setOf("الموظفون والرواتب", "إضافة طلاب دفعة واحدة", "حسابات المستخدمين", "سجل العمليات", "تصدير البيانات", "إعدادات المركز")
@@ -367,18 +380,6 @@ private fun Dashboard(state: AppState, me: AppUser) {
                     if (profileStudent != null && me.isStaff) IconButton(onClick = { editStudent = profileStudent }) {
                         Icon(Icons.Default.Edit, "تعديل", tint = Color.White)
                     }
-                        add(MenuEntry("لوحة الحاسوب", Icons.Default.Computer) {
-                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(WEB_DASHBOARD_URL))) }
-                        })
-                        add(MenuEntry(if (UpdatePref.wifiOnly) "☑ التحديث التلقائي عبر Wi-Fi فقط" else "☐ التحديث التلقائي عبر Wi-Fi فقط",
-                            Icons.Default.Wifi) { UpdatePref.toggle(context) })
-                        add(MenuEntry(if (ThemePref.dark) "الوضع النهاري" else "الوضع الليلي",
-                            if (ThemePref.dark) Icons.Default.LightMode else Icons.Default.DarkMode) { ThemePref.toggle(context) })
-                        add(MenuEntry(if (Lang.fr) "العربية" else "Français", Icons.Default.Language) { Lang.toggle(context) })
-                        add(MenuEntry("حول التطبيق", Icons.Default.Info) { aboutOpen = true })
-                        add(MenuEntry("تسجيل الخروج", Icons.Default.Logout) { logoutOpen = true })
-                    })
                 }
             )
             GoldRule()
