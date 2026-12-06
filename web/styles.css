@@ -312,6 +312,15 @@ body.dark .hcard b, body.dark .hnums b { color: #7fd4ac; }
 .idc-photo { width: 18mm; height: 21mm; border: 1px solid #ccc; border-radius: 1.5mm; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 6.5pt; background: #fff; }
 .idc-no { color: #075B3A; font-weight: 800; font-size: 7pt; white-space: nowrap; }
 .idc-foot { background: #075B3A; color: #fff; text-align: center; font-size: 6.5pt; padding: 1mm; }
+/* bilingual rows: Arabic on the right, French on the opposite side */
+.idcard.bi .idc-info { display: flex; flex-direction: column; justify-content: space-evenly; line-height: 1.2; }
+.idc-bi { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 2mm; font-size: 6.2pt; white-space: nowrap; border-bottom: .2mm dotted #e5dcc0; padding-bottom: .3mm; }
+.idc-bi .b-ar { flex: 0 0 auto; max-width: 100%; text-align: right; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
+.idc-bi .b-fr { flex: 0 0 auto; max-width: 100%; margin-right: auto; direction: ltr; text-align: left; overflow: hidden; text-overflow: ellipsis; color: #9aa1a9; font-size: 5.4pt; letter-spacing: -.01em; }
+.idc-bi b { color: #222; font-weight: 800; }
+.idc-bi .blank-fill { width: 12mm; }
+.idcard.bi .idc-side { width: 19mm; gap: .6mm; } .idcard.bi .idc-photo { width: 17mm; height: 19mm; }
+.idcard.bi .idc-side .qr { width: 11mm; height: 11mm; }
 .idcard.back { background: #fffdf5; }
 .idcard.permit .idc-head, .idcard.permit .idc-foot { background: #8a1c1c; }
 .idcard.permit { border-color: #8a1c1c; }

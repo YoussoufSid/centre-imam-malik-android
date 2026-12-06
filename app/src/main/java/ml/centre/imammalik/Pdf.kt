@@ -174,25 +174,33 @@ fun shareReportCard(
 }
 
 /** A4 landscape certificate of memorization (or completion when all 60 hizbs are memorized). */
+/** One bilingual row of a card: Arabic label/value on the right, French on the opposite side (frValue null = label only). */
+class BiRow(val arLabel: String, val frLabel: String, val arValue: String, val frValue: String?)
+
 /** Student ID card at real card size (85.6 × 54 mm). */
 fun shareStudentCard(context: Context, student: Student, twoFaces: Boolean = false) {
     fun date(d: String) = if (d.isBlank()) "" else ltr(frDate(d))
-    shareIdCard(context, "بطاقة طالب", "CARTE D'ÉLÈVE", student.name, studentNumber(student.id), student.photo, qrText(student),
-        listOf(Triple("الحلقة", "Groupe", student.group), Triple("المعلم", "Enseignant", student.teacher),
-            Triple("تاريخ الميلاد", "Né(e) le", date(student.birthDate)),
-            Triple("هاتف ولي الأمر", "Tuteur", student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: "………………………"),
-            Triple("التسجيل", "Inscription", date(student.enrollmentDate))),
-        "card-${safeName(student.name)}.pdf", student.nameFr, back = if (twoFaces) { c -> drawCardBack(context, c, student) } else null)
+    val phone = student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: ""
+    val rows = listOf(
+        BiRow("الاسم", "Nom et prénom", student.name, student.nameFr),
+        BiRow("الحلقة", "Groupe", student.group, null),
+        BiRow("الميلاد", "Né(e) le", date(student.birthDate), date(student.birthDate)),
+        BiRow("هاتف الولي", "Tuteur", phone, phone),
+        BiRow("التسجيل", "Inscription", date(student.enrollmentDate), date(student.enrollmentDate)))
+    shareIdCard(context, "بطاقة طالب", "CARTE D'ÉLÈVE", student.name, studentNumber(student.id), student.photo, qrText(student), emptyList(),
+        "card-${safeName(student.name)}.pdf", student.nameFr, back = if (twoFaces) { c -> drawCardBack(context, c, student) } else null, biRows = rows)
 }
 
 /** Unified exit-permit card, printed by the administration for a student allowed to leave the centre. */
 fun shareExitPermitCard(context: Context, student: Student) {
-    fun date(d: String) = if (d.isBlank()) "" else ltr(frDate(d))
-    shareIdCard(context, "بطاقة إذن الخروج", "AUTORISATION DE SORTIE", student.name, studentNumber(student.id), student.photo, qrText(student),
-        listOf(Triple("الحلقة", "Groupe", student.group), Triple("الدوام", "Régime", student.boarding),
-            Triple("هاتف ولي الأمر", "Tuteur", student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: "………………………"),
-            Triple("التاريخ والساعة", "Date / heure", "………………………")),
-        "permit-${safeName(student.name)}.pdf", student.nameFr, accent = 0xFF8A1C1C.toInt())
+    val phone = student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: ""
+    val rows = listOf(
+        BiRow("الاسم", "Nom et prénom", student.name, student.nameFr),
+        BiRow("الحلقة", "Groupe", student.group, null), BiRow("الدوام", "Régime", student.boarding, null),
+        BiRow("هاتف الولي", "Tuteur", phone, phone),
+        BiRow("التاريخ والساعة", "Date et heure", "", ""))
+    shareIdCard(context, "بطاقة إذن الخروج", "AUTORISATION DE SORTIE", student.name, studentNumber(student.id), student.photo, qrText(student), emptyList(),
+        "permit-${safeName(student.name)}.pdf", student.nameFr, accent = 0xFF8A1C1C.toInt(), biRows = rows)
 }
 
 /** Back of the student card (drawn on the same 486×306 canvas): rules, what to do when found, QR code. */
@@ -244,7 +252,7 @@ fun shareStaffCard(context: Context, t: Teacher) {
 /** Bilingual ID card drawn at 2× and scaled for crisp printing: header, photo, number, fields, QR, footer. */
 private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: String, number: String, photoUrl: String,
                         qr: String, fields: List<Triple<String, String, String>>, fileName: String, nameFr: String = "",
-                        accent: Int = GREEN, back: ((Canvas) -> Unit)? = null) {
+                        accent: Int = GREEN, back: ((Canvas) -> Unit)? = null, biRows: List<BiRow>? = null) {
     val doc = PdfDocument()
     val page = doc.startPage(PdfDocument.PageInfo.Builder(243, 153, 1).create())
     val c = page.canvas
@@ -259,6 +267,38 @@ private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: 
     c.rtlText(CENTRE_FR, W - 74f, 28f, 400f, fitTextSize(CENTRE_FR, 400f, 8.5f), 0xFFE8F1EC.toInt())
     val year = academicYearLabel(currentMonth())
     c.rtlText("$kindAr   ${ltr(kindFr)}   •   ${ltr(year)}", W - 74f, 46f, 400f, 12f, GOLD, bold = true)
+    if (biRows != null) {
+        // bilingual layout: Arabic (label: value) on the right, French (Label : value) on the opposite side; QR under the photo
+        val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFBBBBBB.toInt(); strokeWidth = 1.5f }
+        val photo = decodePhoto(photoUrl)
+        val pr = RectF(22f, 84f, 106f, 174f)
+        if (photo != null) c.drawBitmap(photo, null, pr, Paint(Paint.FILTER_BITMAP_FLAG))
+        else c.rtlText("الصورة\nPhoto", 106f, 118f, 84f, 10f, 0xFFAAAAAA.toInt(), align = Layout.Alignment.ALIGN_CENTER)
+        c.drawRect(pr, box)
+        c.rtlText(ltr("N° $number"), 116f, 178f, 110f, 11.5f, GREEN, bold = true, align = Layout.Alignment.ALIGN_CENTER)
+        runCatching {
+            val hints = mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8",
+                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
+                com.google.zxing.EncodeHintType.MARGIN to 1)
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints)
+            val size = 54f; val left = 37f; val top = 198f; val cell = size / m.width
+            val dark = Paint().apply { color = 0xFF111111.toInt() }
+            for (yy in 0 until m.height) for (xx in 0 until m.width) if (m.get(xx, yy))
+                c.drawRect(left + xx * cell, top + yy * cell, left + (xx + 1) * cell, top + (yy + 1) * cell, dark)
+        }
+        val left0 = 124f; val right0 = W - 20f; var y = 88f
+        val m1 = Paint().apply { textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD }
+        val m2 = Paint().apply { textSize = 9f }
+        for (r in biRows) {
+            val ar = "${r.arLabel}: ${r.arValue.ifBlank { "………" }}"
+            val fr = "${r.frLabel} : " + (r.frValue ?: "")
+            // French on the same line when both fit, otherwise on the line below
+            val sameLine = m1.measureText(ar) + m2.measureText(fr) + 14f <= right0 - left0
+            c.rtlText(ar, right0, y, right0 - left0, 11.5f, 0xFF222222.toInt(), bold = true)
+            if (sameLine) { c.ltrText(fr, left0, y + 1.5f, right0 - left0, 9f, 0xFF666666.toInt()); c.line(left0, y + 19f, right0, 0xFFEADFB8.toInt(), 1f); y += 25f }
+            else { c.ltrText(fr, left0, y + 17f, right0 - left0, 9f, 0xFF666666.toInt()); c.line(left0, y + 33f, right0, 0xFFEADFB8.toInt(), 1f); y += 38f }
+        }
+    } else {
     // photo box + number
     val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFBBBBBB.toInt(); strokeWidth = 1.5f }
     val photo = decodePhoto(photoUrl)
@@ -290,6 +330,7 @@ private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: 
         val dark = Paint().apply { color = 0xFF111111.toInt() }
         for (yy in 0 until m.height) for (xx in 0 until m.width) if (m.get(xx, yy))
             c.drawRect(left + xx * cell, top + yy * cell, left + (xx + 1) * cell, top + (yy + 1) * cell, dark)
+    }
     }
     // footer (two lines, Arabic and French)
     c.drawRect(0f, H - 46f, W, H, Paint().apply { color = accent })

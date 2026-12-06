@@ -1,8 +1,8 @@
 // Service worker: lets the dashboard be installed as a desktop app and open without network.
 // Network-first for our own files (always the latest version when online), cache as fallback.
-const CACHE = "imam-malik-v39";
-const SHELL = ["./", "./index.html", "./styles.css?v=39", "./app.js?v=39", "./firebase-config.js?v=39", "./logo.png", "./building.jpg",
-  "./icon-192.png", "./icon-512.png", "./manifest.webmanifest", "./vendor/qrcode.js", "./logic.js?v=39", "./i18n.js?v=39"];
+const CACHE = "imam-malik-v40";
+const SHELL = ["./", "./index.html", "./styles.css?v=40", "./app.js?v=40", "./firebase-config.js?v=40", "./logo.png", "./building.jpg",
+  "./icon-192.png", "./icon-512.png", "./manifest.webmanifest", "./vendor/qrcode.js", "./logic.js?v=40", "./i18n.js?v=40"];
 
 // Firebase libraries and fonts come from Google's servers: keep a copy so the dashboard also opens offline.
 const FIREBASE = ["app", "auth", "firestore"].map((m) => `https://www.gstatic.com/firebasejs/10.14.1/firebase-${m}.js`);
