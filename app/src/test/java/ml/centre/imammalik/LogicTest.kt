@@ -420,4 +420,10 @@ class LogicTest {
         assertEquals(4, Boarding.all.size)
         assertTrue(Boarding.all.all { Boarding.description(it).isNotBlank() })
     }
+
+    @Test
+    fun follow_totalsCountMarks() {
+        val t = followTotals(listOf(mapOf("رياضيات" to "p", "رياضة" to "a"), mapOf("رياضيات" to "p", "رياضة" to "")))
+        assertEquals(2 to 0, t["رياضيات"]); assertEquals(0 to 1, t["رياضة"])
+    }
 }

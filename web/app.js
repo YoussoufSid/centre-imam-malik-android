@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=36";
-import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=36";
+import { startFrench } from "./i18n.js?v=37";
+import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=37";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=36";
+import { firebaseConfig } from "./firebase-config.js?v=37";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -80,7 +80,7 @@ const state = {
   user: null, profile: null, settings: { name: DEFAULT_NAME, currency: "فرنك", phone: DEFAULT_PHONE },
   students: [], halaqat: [], payments: [], expenses: [], staff: [], payroll: [], unsub: [], loaded: false,
   calendars: {},
-  follow: { date: today(), group: "", boarding: "", key: null, marks: {}, quran: new Set() },
+  follow: { mode: "day", month: currentMonth(), mdocs: null, mkey: null, date: today(), group: "", boarding: "", key: null, marks: {}, quran: new Set() },
   memo: { period: "WEEK", anchor: today(), group: "", key: null, logs: null, loading: null },
   filters: { q: "", group: "", boarding: "", feeMonth: currentMonth(), expMonth: currentMonth(), year: currentMonth(), payMonth: currentMonth() }
 };
@@ -586,8 +586,31 @@ function loadFollow(date) {
     f.quran = new Set(qq.docs.map((d) => d.data().studentId)); f.key = date; render();
   }).catch((e) => { f.loading = null; fail(e); });
 }
+function loadFollowMonth(m) {
+  const f = state.follow; if (f.mloading === m) return; f.mloading = m;
+  getDocs(query(collection(db, "dailyFollow"), where("date", ">=", m + "-01"), where("date", "<=", m + "-31")))
+    .then((q) => { f.mdocs = q.docs.map((d) => d.data()); f.mkey = m; render(); }).catch((e) => { f.mloading = null; fail(e); });
+}
+/** Monthly report: per student, how many days took part / absent in each subject or activity. */
+function viewFollowReport() {
+  const f = state.follow; if (f.mkey !== f.month) loadFollowMonth(f.month);
+  const { subjects, activities } = followItems(), cols = subjects.concat(activities);
+  const list = state.students.filter((s) => (s.status || ACTIVE) === ACTIVE && (!f.group || s.group === f.group) && (!f.boarding || s.boarding === f.boarding));
+  const tot = f.mkey === f.month ? followTotals(f.mdocs || []) : {};
+  const cellTxt = (t) => !t || (!t.p && !t.a) ? '<span class="muted">—</span>' : `<span class="chip ok">${t.p}</span>${t.a ? ` <span class="chip no">${t.a}</span>` : ""}`;
+  return `<h1>تقرير المتابعة</h1><div class="sub">${monthName(f.month)} — <span class="chip ok">أيام المشاركة</span> <span class="chip no">أيام الغياب</span></div>
+  <div class="toolbar"><button class="btn outline small" id="mpv">◀</button><b>${monthName(f.month)}</b><button class="btn outline small" id="mnx" ${f.month >= currentMonth() ? "disabled" : ""}>▶</button>
+    <select id="fg"><option value="">كل الحلقات</option>${groups().map((g) => `<option ${f.group === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>${BOARDING_SELECT_FOLLOW()}
+    <button class="btn outline small" id="fmode">⬅ المتابعة اليومية</button><button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
+    ${f.mkey !== f.month ? '<span class="muted">جارٍ التحميل…</span>' : ""}</div>
+  <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الطالب</th><th>الدوام</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(s.name)}</b><div class="muted" style="font-size:12px">${esc(s.group || "")}</div></td><td>${esc(s.boarding || "—")}</td>
+    ${cols.map((c) => `<td class="num">${cellTxt((tot[s.id] || {})[c])}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${3 + cols.length}" class="muted">لا يوجد طلاب</td></tr>`}
+  </tbody></table></div>`;
+}
 function viewFollow() {
-  const f = state.follow; if (f.key !== f.date) loadFollow(f.date);
+  const f = state.follow; if (f.mode === "month") return viewFollowReport();
+  if (f.key !== f.date) loadFollow(f.date);
   const { subjects, activities } = followItems(), cols = subjects.concat(activities);
   const list = state.students.filter((s) => (s.status || ACTIVE) === ACTIVE && (!f.group || s.group === f.group) && (!f.boarding || s.boarding === f.boarding));
   const ys = academicStart(f.date), off = offDaysFor(ys).includes(isoDow(f.date));
@@ -597,7 +620,7 @@ function viewFollow() {
   return `<h1>المتابعة اليومية</h1><div class="sub">الحفظ والمواد الدراسية والأنشطة — لكل طالب حسب دوامه</div>
   <div class="toolbar"><button class="btn outline small" id="fp">◀</button><input type="date" id="fd" value="${f.date}"><button class="btn outline small" id="fn" ${f.date >= today() ? "disabled" : ""}>▶</button>
     <select id="fg"><option value="">كل الحلقات</option>${groups().map((g) => `<option ${f.group === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>${BOARDING_SELECT_FOLLOW()}
-    ${isAdmin() ? '<button class="btn outline small no-print" id="fedit">✏️ المواد والأنشطة</button>' : ""}<button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
+    ${isAdmin() ? '<button class="btn outline small no-print" id="fedit">✏️ المواد والأنشطة</button>' : ""}<button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button><button class="btn outline small no-print" id="fmode">📊 تقرير شهري</button>
     ${f.key !== f.date ? '<span class="muted">جارٍ التحميل…</span>' : ""}</div>
   ${off ? `<div class="ev-banner">🕌 ${WEEKDAYS[isoDow(f.date) - 1]}: عطلة أسبوعية</div>` : ""}
   <div class="toolbar no-print"><button class="btn small outline" id="ftoday">اليوم</button><button class="btn small outline" id="fyest">أمس</button></div>
@@ -612,6 +635,12 @@ function viewFollow() {
 const BOARDING_SELECT_FOLLOW = () => `<select id="fb"><option value="">كل أنواع الدوام</option>${BOARDING.map(([b]) => `<option ${state.follow.boarding === b ? "selected" : ""}>${b}</option>`).join("")}</select>`;
 bind.follow = () => {
   const f = state.follow, go = (d) => { f.date = d; render(); };
+  $("#fmode").onclick = () => { f.mode = f.mode === "month" ? "day" : "month"; render(); };
+  if (f.mode === "month") {
+    $("#mpv").onclick = () => { f.month = shiftMonth(f.month, -1); render(); }; $("#mnx").onclick = () => { f.month = shiftMonth(f.month, 1); render(); };
+    $("#fg").onchange = (e) => { f.group = e.target.value; render(); }; $("#fb").onchange = (e) => { f.boarding = e.target.value; render(); };
+    return;
+  }
   $("#fd").onchange = (e) => e.target.value && go(e.target.value > today() ? today() : e.target.value);
   $("#ftoday").onclick = () => go(today()); $("#fyest").onclick = () => go(dAdd(today(), -1));
   $("#fp").onclick = () => go(dAdd(f.date, -1)); $("#fn").onclick = () => go(dAdd(f.date, 1));

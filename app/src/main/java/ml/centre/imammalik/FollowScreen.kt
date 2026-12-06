@@ -17,6 +17,16 @@ import androidx.compose.ui.unit.sp
 /** Next mark when tapping a cell: empty -> took part ("p") -> absent ("a") -> empty. */
 fun nextFollowMark(cur: String): String = when (cur) { "" -> "p"; "p" -> "a"; else -> "" }
 
+/** Totals of a student's daily follow-up: item -> (days took part, days absent), from the day documents' marks. */
+fun followTotals(days: List<Map<String, String>>): Map<String, Pair<Int, Int>> {
+    val out = linkedMapOf<String, Pair<Int, Int>>()
+    for (d in days) for ((item, m) in d) {
+        val cur = out[item] ?: (0 to 0)
+        when (m) { "p" -> out[item] = cur.first + 1 to cur.second; "a" -> out[item] = cur.first to cur.second + 1 }
+    }
+    return out
+}
+
 /** Daily follow-up: Quran (read from the recitation log), subjects and activities, per student according to the attendance type. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

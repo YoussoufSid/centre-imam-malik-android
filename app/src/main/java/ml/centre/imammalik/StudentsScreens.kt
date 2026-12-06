@@ -113,6 +113,8 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
     var reportOpen by remember { mutableStateOf(false) }
     var cardOpen by remember { mutableStateOf(false) }
     var facesOpen by remember { mutableStateOf(false) }
+    var followDays by remember(student.id) { mutableStateOf(emptyList<Map<String, String>>()) }
+    LaunchedEffect(student.id) { state.loadStudentFollow(student.id, today().take(7)) { followDays = it } }
     var payments by remember(student.id) { mutableStateOf(emptyList<Payment>()) }
     var grades by remember(student.id) { mutableStateOf(emptyList<Grade>()) }
     DisposableEffect(student.id) {
@@ -192,6 +194,16 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
                 Icon(Icons.Default.Badge, null, tint = Green); Spacer(Modifier.width(6.dp)); Text("بطاقة الطالب (PDF)")
             }
         }
+        followTotals(followDays).takeIf { it.isNotEmpty() }?.let { totals -> item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("المتابعة اليومية — هذا الشهر", fontWeight = FontWeight.Bold, color = Green)
+                    totals.forEach { (item, pa) ->
+                        Text("$item: شارك ${pa.first} يومًا" + (if (pa.second > 0) " • غاب ${pa.second}" else ""), fontSize = 13.sp)
+                    }
+                }
+            }
+        } }
         if (me.isAdmin && student.exitPermit) item {
             OutlinedButton(onClick = { shareExitPermitCard(context, student) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.ExitToApp, null, tint = Color(0xFF8A1C1C)); Spacer(Modifier.width(6.dp)); Text("بطاقة إذن الخروج (PDF)")

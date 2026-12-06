@@ -942,6 +942,16 @@ class AppState {
         }.addOnFailureListener { message = arabicError(it.message) }
     }
 
+    /** One student's follow-up days of a month ("yyyy-MM"): each entry is that day's marks. */
+    fun loadStudentFollow(studentId: String, month: String, onReady: (List<Map<String, String>>) -> Unit) {
+        db.collection("dailyFollow").whereEqualTo("studentId", studentId).get().addOnSuccessListener { l ->
+            onReady(l.documents.filter { (it.getString("date") ?: "").startsWith(month) }.map { d ->
+                @Suppress("UNCHECKED_CAST")
+                (d.get("marks") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+            })
+        }
+    }
+
     fun saveFollowMark(student: Student, date: String, item: String, mark: String) {
         db.collection("dailyFollow").document("${date}_${student.id}").set(mapOf(
             "studentId" to student.id, "studentName" to student.name, "group" to student.group, "boarding" to student.boarding,

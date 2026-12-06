@@ -125,3 +125,10 @@ test("website files: the cache name and every asset share one version", async ()
     assert.deepEqual(found, [v], `${f} uses other versions: ${found}`);
   }
 });
+
+test("followTotals counts took-part and absent marks per student and item", async () => {
+  const { followTotals } = await import("../logic.js");
+  const t = followTotals([{ studentId: "a", marks: { Math: "p", Sport: "a" } }, { studentId: "a", marks: { Math: "p", Sport: "" } },
+    { studentId: "b", marks: { Math: "a" } }]);
+  assert.deepEqual(t.a.Math, { p: 2, a: 0 }); assert.deepEqual(t.a.Sport, { p: 0, a: 1 }); assert.deepEqual(t.b.Math, { p: 0, a: 1 });
+});

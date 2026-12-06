@@ -104,4 +104,9 @@ function matchFrenchNames(pairs, students) {
   return out;
 }
 
-export { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, periodRange, shiftPeriod, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, isMonthDue, feeArrears };
+/** Per-student totals of the daily follow-up: { [studentId]: { [item]: { p: took part, a: absent } } } from dailyFollow documents. */
+const followTotals = (docs) => { const out = {};
+  for (const d of docs) { const o = out[d.studentId] = out[d.studentId] || {};
+    for (const [item, m] of Object.entries(d.marks || {})) { if (m !== "p" && m !== "a") continue; const t = o[item] = o[item] || { p: 0, a: 0 }; t[m]++; } }
+  return out; };
+export { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, periodRange, shiftPeriod, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, isMonthDue, feeArrears };
