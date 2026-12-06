@@ -121,6 +121,10 @@ private fun AuthScreen(state: AppState) {
                 Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                 listOf(Green.copy(alpha = .25f), Green.copy(alpha = .93f)))))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = { Lang.toggle(ctx) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Text(if (Lang.fr) "العربية" else "Français", color = Color.White, fontWeight = FontWeight.Bold)
+            }
             Column(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.centre_logo), "شعار المركز",
@@ -252,6 +256,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
     val quickActions = buildList {
         if (me.isStaff) {
             add(QuickAction("تسجيل الحضور", Icons.Default.FactCheck) { goTo("الحضور") })
+            add(QuickAction("المتابعة اليومية", Icons.Default.Checklist) { open(Screens.FOLLOW) })
             add(QuickAction("تسميع جديد", Icons.Default.MenuBook) { quickLogOpen = true })
             add(QuickAction("إضافة طالب", Icons.Default.PersonAdd) { addOpen = true })
             add(QuickAction("إدخال درجات", Icons.Default.School) { open(Screens.GRADES) })
@@ -275,6 +280,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
     // Automatic update: the dialog opens by itself once per launch when a newer version is published.
     var updateDialog by rememberSaveable { mutableStateOf(false) }
     var updateOffered by rememberSaveable { mutableStateOf(false) }
+    var lastAutoTry by remember { mutableLongStateOf(-30 * 60_000L) }
     // Fully automatic: right after the app is opened (nobody is typing yet) a newer version downloads and installs
     // by itself. Later in the session only the banner is shown, so work in progress is never interrupted.
     val openedAt = remember { android.os.SystemClock.elapsedRealtime() }
@@ -284,13 +290,21 @@ private fun Dashboard(state: AppState, me: AppUser) {
             // Mobile data is expensive: with «Wi-Fi only» (default) the update waits for Wi-Fi and the banner is shown instead.
             val allowed = !(UpdatePref.wifiOnly && isMeteredNow(context))
             if (allowed && android.os.SystemClock.elapsedRealtime() - openedAt < 90_000) runUpdate(context, manual = false)
+            else if (!allowed) UpdateState.notice = "يتوفر إصدار جديد، لكن التحديث التلقائي ينتظر Wi-Fi لتوفير الإنترنت. اضغط «تحديث» في الشريط أدناه لتحديثه الآن عبر بيانات الهاتف."
         }
     }
     // Coming back to the app after a while: look for a new version again (the banner appears if there is one).
     DisposableEffect(context) {
         val lifecycle = (context as? androidx.activity.ComponentActivity)?.lifecycle
         val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) scope.launch { fetchLatestVersion()?.let { latestVersion = it } }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) scope.launch {
+                val v = fetchLatestVersion() ?: return@launch
+                latestVersion = v
+                // Automatic: coming back to the app installs a newer version by itself (at most once every 30 minutes).
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (isNewerVersion(v, BuildConfig.VERSION_NAME) && !UpdateState.running && now - lastAutoTry > 30 * 60_000L &&
+                    !(UpdatePref.wifiOnly && isMeteredNow(context))) { lastAutoTry = now; runUpdate(context, manual = false) }
+            }
         }
         lifecycle?.addObserver(observer)
         onDispose { lifecycle?.removeObserver(observer) }
@@ -301,31 +315,8 @@ private fun Dashboard(state: AppState, me: AppUser) {
     if (profileId != null && profileStudent == null && state.students.isNotEmpty()) profileId = null
     val onMain = profileStudent == null && screen == null
 
-    Scaffold(
-        topBar = { Column {
-            TopAppBar(
-                title = { OrnateTitle(profileStudent?.name ?: Screens.title(screen) ?: "مركز الإمام مالك") },
-                navigationIcon = {
-                    if (!onMain) IconButton(onClick = { if (profileStudent != null) profileId = null else screen = null }) {
-                        Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Green, titleContentColor = Color.White),
-                actions = {
-                    if (me.isStaff) {
-                        val (icon, msg) = when {
-                            state.hasPendingWrites -> Icons.Default.CloudUpload to "توجد تغييرات محفوظة على الهاتف بانتظار الاتصال بالإنترنت، وستُرسل تلقائيًا."
-                            state.isOffline -> Icons.Default.CloudOff to "لا يوجد اتصال؛ تعرض البيانات المحفوظة على الهاتف، ويمكنك متابعة العمل."
-                            else -> Icons.Default.CloudDone to "كل البيانات متزامنة مع الخادم ✅"
-                        }
-                        IconButton(onClick = { state.message = msg }) {
-                            Icon(icon, "حالة المزامنة", tint = if (state.hasPendingWrites || state.isOffline) Gold else Color.White)
-                        }
-                    }
-                    if (profileStudent != null && me.isStaff) IconButton(onClick = { editStudent = profileStudent }) {
-                        Icon(Icons.Default.Edit, "تعديل", tint = Color.White)
-                    }
-                    AppMenu(buildList {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val menuEntries = buildList {
                         if (me.isStaff) add(MenuEntry("الحلقات", Icons.Default.Diversity3) { open(Screens.HALAQAT) })
                         if (me.isAdmin) {
                             add(MenuEntry("الموظفون والرواتب", Icons.Default.CoPresent) { open(Screens.TEACHERS) })
@@ -361,7 +352,50 @@ private fun Dashboard(state: AppState, me: AppUser) {
                         add(MenuEntry(if (Lang.fr) "العربية" else "Français", Icons.Default.Language) { Lang.toggle(context) })
                         add(MenuEntry("حول التطبيق", Icons.Default.Info) { aboutOpen = true })
                         add(MenuEntry("تسجيل الخروج", Icons.Default.Logout) { logoutOpen = true })
-                    })
+    }
+    val centreTabs = tabs.mapIndexed { i, t -> DrawerItem(t.title, t.icon, onMain && tab == i) { screen = null; profileId = null; tab = i } }
+    val inCentre = setOf("الحلقات", "المتابعة اليومية", "التقويم الدراسي", "الإحصائيات")
+    val inAdmin = setOf("الموظفون والرواتب", "إضافة طلاب دفعة واحدة", "حسابات المستخدمين", "سجل العمليات", "تصدير البيانات", "إعدادات المركز")
+    fun entry(e: MenuEntry) = DrawerItem(e.title, e.icon, false, e.onClick)
+    val drawerSections = buildList {
+        add("فضاء المركز" to (centreTabs.filter { it.title != "المالية" } + menuEntries.filter { it.title in inCentre }.map(::entry)))
+        if (me.isAdmin) add("الإدارة" to (centreTabs.filter { it.title == "المالية" } +
+            DrawerItem("إعلان جديد", Icons.Default.Campaign, false) { announceOpen = true } +
+            menuEntries.filter { it.title in inAdmin }.map(::entry)))
+        add("التطبيق" to menuEntries.filter { it.title !in inCentre && it.title !in inAdmin }.map(::entry))
+    }
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = onMain, drawerContent = {
+        AppDrawer(drawerSections, showAdd = me.isStaff, onAdd = { scope.launch { drawer.close() }; addOpen = true }) { run -> scope.launch { drawer.close() }; run() }
+    }) {
+    Scaffold(
+        topBar = { Column {
+            TopAppBar(
+                title = { OrnateTitle(profileStudent?.name ?: Screens.title(screen) ?: "مركز الإمام مالك") },
+                navigationIcon = {
+                    if (!onMain) IconButton(onClick = { if (profileStudent != null) profileId = null else screen = null }) {
+                        Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
+                    } else IconButton(onClick = { scope.launch { drawer.open() } }) {
+                        Icon(Icons.Default.Menu, "القائمة", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Green, titleContentColor = Color.White),
+                actions = {
+                    TextButton(onClick = { Lang.toggle(context) }) {
+                        Text(if (Lang.fr) "عربي" else "FR", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    if (me.isStaff) {
+                        val (icon, msg) = when {
+                            state.hasPendingWrites -> Icons.Default.CloudUpload to "توجد تغييرات محفوظة على الهاتف بانتظار الاتصال بالإنترنت، وستُرسل تلقائيًا."
+                            state.isOffline -> Icons.Default.CloudOff to "لا يوجد اتصال؛ تعرض البيانات المحفوظة على الهاتف، ويمكنك متابعة العمل."
+                            else -> Icons.Default.CloudDone to "كل البيانات متزامنة مع الخادم ✅"
+                        }
+                        IconButton(onClick = { state.message = msg }) {
+                            Icon(icon, "حالة المزامنة", tint = if (state.hasPendingWrites || state.isOffline) Gold else Color.White)
+                        }
+                    }
+                    if (profileStudent != null && me.isStaff) IconButton(onClick = { editStudent = profileStudent }) {
+                        Icon(Icons.Default.Edit, "تعديل", tint = Color.White)
+                    }
                 }
             )
             GoldRule()
@@ -372,6 +406,8 @@ private fun Dashboard(state: AppState, me: AppUser) {
                     NavigationBarItem(selected = tab == i, onClick = { tab = i },
                         icon = { Icon(item.icon, item.title) }, label = { Text(item.title, maxLines = 1) })
                 }
+                NavigationBarItem(selected = false, onClick = { scope.launch { drawer.open() } },
+                    icon = { Icon(Icons.Default.Menu, "المزيد") }, label = { Text("المزيد", maxLines = 1) })
             }
         },
         floatingActionButton = {
@@ -430,6 +466,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
                 ) { Text(msg, Modifier.padding(14.dp), color = Color.White) }
             }
         }
+    }
     }
     if (addOpen) StudentDialog(state, null) { addOpen = false }
     if (announceOpen) AnnouncementDialog(state) { announceOpen = false }
@@ -510,6 +547,7 @@ private fun HomeScreen(state: AppState, me: AppUser, quickActions: List<QuickAct
                 }
             }
         }
+        if (quickActions.isNotEmpty()) item { QuickActions(quickActions) }
         if (state.announcements.isNotEmpty()) {
             item { Text("الإعلانات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             items(state.announcements.take(5).size) { i ->
@@ -526,7 +564,16 @@ private fun HomeScreen(state: AppState, me: AppUser, quickActions: List<QuickAct
         }
         if (me.isAdmin) item { ArrearsAlertCard(state, onFinance) }
         if (me.isStaff) item { FollowUpHomeCard(state, onReport, onCalendar) }
-        if (quickActions.isNotEmpty()) item { QuickActions(quickActions) }
+        if (me.isStaff && active.any { it.boarding.isNotBlank() }) item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("الطلاب حسب الدوام", fontWeight = FontWeight.Bold, color = Green)
+                    Boarding.all.forEach { b -> Text("$b: ${active.count { it.boarding == b }}", fontSize = 14.sp) }
+                    val unset = active.count { it.boarding.isBlank() }
+                    if (unset > 0) Text("غير محدد: $unset", fontSize = 13.sp, color = SubText)
+                }
+            }
+        }
         item { DuaCard() }
         if (me.isStaff) {
             item { Text("ملخص اليوم • ${ltr(today())}", fontSize = 20.sp, fontWeight = FontWeight.Bold) }

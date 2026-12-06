@@ -69,10 +69,10 @@ fun isMeteredNow(context: Context): Boolean = runCatching {
     (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
 }.getOrDefault(false)
 
-/** «Update automatically over Wi-Fi only» (default on, saved on the phone): mobile data is expensive. */
+/** «Update automatically over Wi-Fi only» (default off so updates always arrive; can be turned on to save mobile data). */
 object UpdatePref {
-    var wifiOnly by mutableStateOf(true)
-    fun load(context: Context) { wifiOnly = context.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("update_wifi_only", true) }
+    var wifiOnly by mutableStateOf(false)
+    fun load(context: Context) { wifiOnly = context.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("update_wifi_only", false) }
     fun toggle(context: Context) {
         wifiOnly = !wifiOnly
         context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("update_wifi_only", wifiOnly).apply()
@@ -172,6 +172,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 suspend fun runUpdate(context: Context, manual: Boolean) {
     if (UpdateState.running) return
     UpdateState.running = true
+    UpdateState.notice = null   // an old notice must not hide the progress card
     try {
         UpdateState.progress = 0f
         val f = downloadUpdate(context) { UpdateState.progress = it }
@@ -230,7 +231,7 @@ fun UpdateBanner(latest: String, onUpdate: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("يتوفر إصدار جديد ($latest)", fontWeight = FontWeight.Bold, color = Green)
-                Text("اضغط «تحديث»، ثم افتح الملف بعد التنزيل واضغط «تثبيت». بياناتك محفوظة.", fontSize = 12.sp, color = SubText)
+                Text("اضغط «تحديث» فيُنزَّل ويُثبَّت وحده، وبياناتك محفوظة.", fontSize = 12.sp, color = SubText)
             }
             Button(onClick = onUpdate) { Text("تحديث") }
         }

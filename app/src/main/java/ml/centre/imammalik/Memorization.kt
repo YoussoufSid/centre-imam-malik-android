@@ -65,6 +65,7 @@ private fun QuickSheet(state: AppState, openProfile: (String) -> Unit) {
     val groups = activeGroups(state)
     var group by rememberSaveable { mutableStateOf(groups.firstOrNull() ?: "") }
     var date by rememberSaveable { mutableStateOf(today()) }
+    var boarding by rememberSaveable { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<QuranLog>()) }
     LaunchedEffect(Unit) { state.loadLogs(daysBefore(today(), 365), today()) { history = it } }
     val all = (state.recentLogs + history).distinctBy { it.id }
@@ -72,11 +73,12 @@ private fun QuickSheet(state: AppState, openProfile: (String) -> Unit) {
     val lastNew = all.filter { it.type == LogTypes.NEW }.groupBy { it.studentId }.mapValues { (_, l) -> l.maxWith(order) }
     val lastRev = all.filter { it.type == LogTypes.REVIEW }.groupBy { it.studentId }.mapValues { (_, l) -> l.maxWith(order) }
     val onDate = all.filter { it.date == date }.groupBy { it.studentId }
-    val students = state.students.filter { it.status == "نشط" && (group == "" || it.group == group) }.sortedBy { it.name }
+    val students = state.students.filter { it.status == "نشط" && (group == "" || it.group == group) && (boarding == "" || it.boarding == boarding) }.sortedBy { it.name }
     var entry by remember { mutableStateOf<Pair<Student, String>?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         GroupChips(groups, group) { group = it }
+        if (state.students.any { it.boarding.isNotBlank() }) BoardingChips(boarding) { boarding = it }
         DateField(date, { date = it }, "تاريخ التسميع")
         val ys = academicStart(date)
         if (!isSchoolDay(date, state.offDaysFor(ys), state.eventsFor(ys)))
