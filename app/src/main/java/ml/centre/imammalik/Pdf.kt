@@ -175,14 +175,60 @@ fun shareReportCard(
 
 /** A4 landscape certificate of memorization (or completion when all 60 hizbs are memorized). */
 /** Student ID card at real card size (85.6 × 54 mm). */
-fun shareStudentCard(context: Context, student: Student) {
+fun shareStudentCard(context: Context, student: Student, twoFaces: Boolean = false) {
     fun date(d: String) = if (d.isBlank()) "" else ltr(frDate(d))
     shareIdCard(context, "بطاقة طالب", "CARTE D'ÉLÈVE", student.name, studentNumber(student.id), student.photo, qrText(student),
         listOf(Triple("الحلقة", "Groupe", student.group), Triple("المعلم", "Enseignant", student.teacher),
             Triple("تاريخ الميلاد", "Né(e) le", date(student.birthDate)),
             Triple("هاتف ولي الأمر", "Tuteur", student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: "………………………"),
             Triple("التسجيل", "Inscription", date(student.enrollmentDate))),
-        "card-${safeName(student.name)}.pdf", student.nameFr)
+        "card-${safeName(student.name)}.pdf", student.nameFr, back = if (twoFaces) { c -> drawCardBack(context, c, student) } else null)
+}
+
+/** Unified exit-permit card, printed by the administration for a student allowed to leave the centre. */
+fun shareExitPermitCard(context: Context, student: Student) {
+    fun date(d: String) = if (d.isBlank()) "" else ltr(frDate(d))
+    shareIdCard(context, "بطاقة إذن الخروج", "AUTORISATION DE SORTIE", student.name, studentNumber(student.id), student.photo, qrText(student),
+        listOf(Triple("الحلقة", "Groupe", student.group), Triple("الدوام", "Régime", student.boarding),
+            Triple("هاتف ولي الأمر", "Tuteur", student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: "………………………"),
+            Triple("التاريخ والساعة", "Date / heure", "………………………")),
+        "permit-${safeName(student.name)}.pdf", student.nameFr, accent = 0xFF8A1C1C.toInt())
+}
+
+/** Back of the student card (drawn on the same 486×306 canvas): rules, what to do when found, QR code. */
+private fun drawCardBack(context: Context, c: Canvas, student: Student) {
+    val W = 486f; val H = 306f; val right = W - 20f
+    c.drawRect(0f, 0f, W, H, Paint().apply { color = 0xFFFFFDF5.toInt() })
+    c.drawRect(0f, 0f, W, 72f, Paint().apply { color = GREEN })
+    c.drawRect(0f, 72f, W, 76f, Paint().apply { color = GOLD })
+    c.logo(context, W - 64f, 9f, 54f)
+    c.rtlText(Centre.name, W - 74f, 8f, 400f, fitTextSize(Centre.name, 400f, 13f, bold = true), 0xFFFFFFFF.toInt(), bold = true)
+    c.rtlText(CENTRE_FR, W - 74f, 30f, 400f, fitTextSize(CENTRE_FR, 400f, 8.5f), 0xFFE8F1EC.toInt())
+    val rules = listOf("البطاقة شخصية ولا يجوز إعارتها." to "Carte personnelle, non cessible.",
+        "تُعرض عند الدخول والخروج." to "À présenter à l'entrée et à la sortie.",
+        "عند ضياعها أبلغ الإدارة فورًا." to "En cas de perte, prévenir l'administration.",
+        "إن وجدتَها فاتصل بـ ${Centre.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: "الإدارة"}" to "Si trouvée, merci d'appeler.")
+    var y = 92f
+    for ((ar, frText) in rules) {
+        c.rtlText("• $ar", right, y, 300f, 12f, 0xFF222222.toInt(), bold = true)
+        c.ltrText(frText, W - 20f - 300f, y + 17f, 300f, 9f, GREY, align = Layout.Alignment.ALIGN_OPPOSITE); y += 40f
+    }
+    if (student.boarding.isNotBlank()) c.rtlText("الدوام: ${student.boarding}", right, y, 300f, 12f, GREEN, bold = true)
+    runCatching {
+        val hints = mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8",
+            com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
+            com.google.zxing.EncodeHintType.MARGIN to 1)
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(qrText(student), com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints)
+        val size = 110f; val left = 24f; val top = 100f; val cell = size / m.width
+        val dark = Paint().apply { color = 0xFF111111.toInt() }
+        for (yy in 0 until m.height) for (xx in 0 until m.width) if (m.get(xx, yy))
+            c.drawRect(left + xx * cell, top + yy * cell, left + (xx + 1) * cell, top + (yy + 1) * cell, dark)
+    }
+    c.rtlText(ltr("N° ${studentNumber(student.id)}"), 134f, 214f, 110f, 12.5f, GREEN, bold = true, align = Layout.Alignment.ALIGN_CENTER)
+    c.drawRect(0f, H - 46f, W, H, Paint().apply { color = GREEN })
+    c.rtlText("مدير المركز" + (if (Centre.director.isNotBlank()) ": ${Centre.director}" else "") + "   •   ${ltr("Le directeur")}",
+        W - 16f, H - 40f, W - 32f, 10.5f, 0xFFFFFFFF.toInt(), align = Layout.Alignment.ALIGN_CENTER)
+    c.rtlText(Centre.address.ifBlank { "داودابوغو، باماكو" }, W - 16f, H - 22f, W - 32f, 10.5f, GOLD, align = Layout.Alignment.ALIGN_CENTER)
 }
 
 /** Staff ID card (teachers, administration, supervisors, workers). */
@@ -197,14 +243,15 @@ fun shareStaffCard(context: Context, t: Teacher) {
 
 /** Bilingual ID card drawn at 2× and scaled for crisp printing: header, photo, number, fields, QR, footer. */
 private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: String, number: String, photoUrl: String,
-                        qr: String, fields: List<Triple<String, String, String>>, fileName: String, nameFr: String = "") {
+                        qr: String, fields: List<Triple<String, String, String>>, fileName: String, nameFr: String = "",
+                        accent: Int = GREEN, back: ((Canvas) -> Unit)? = null) {
     val doc = PdfDocument()
     val page = doc.startPage(PdfDocument.PageInfo.Builder(243, 153, 1).create())
     val c = page.canvas
     c.scale(.5f, .5f)
     val W = 486f; val H = 306f
     c.drawRect(0f, 0f, W, H, Paint().apply { color = 0xFFFFFDF5.toInt() })
-    c.drawRect(0f, 0f, W, 72f, Paint().apply { color = GREEN })
+    c.drawRect(0f, 0f, W, 72f, Paint().apply { color = accent })
     c.drawRect(0f, 72f, W, 76f, Paint().apply { color = GOLD })
     c.logo(context, W - 64f, 9f, 54f)
     // Arabic centre name on a single line: shrink the text until it fits the width
@@ -245,7 +292,7 @@ private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: 
             c.drawRect(left + xx * cell, top + yy * cell, left + (xx + 1) * cell, top + (yy + 1) * cell, dark)
     }
     // footer (two lines, Arabic and French)
-    c.drawRect(0f, H - 46f, W, H, Paint().apply { color = GREEN })
+    c.drawRect(0f, H - 46f, W, H, Paint().apply { color = accent })
     c.rtlText(Centre.address.ifBlank { "داودابوغو، باماكو" } + " — ${ltr("Daoudabougou, Bamako")}",
         W - 16f, H - 42f, W - 32f, 10.5f, 0xFFFFFFFF.toInt(), align = Layout.Alignment.ALIGN_CENTER)
     val contact = listOfNotNull(Centre.phone.takeIf { it.isNotBlank() }?.let { "☎ ${ltr(it)}" },
@@ -253,6 +300,10 @@ private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: 
         .ifBlank { "العام الدراسي ${ltr(year)}  •  ${ltr("Année scolaire $year")}" }
     c.rtlText(contact, W - 16f, H - 22f, W - 32f, 10.5f, GOLD, align = Layout.Alignment.ALIGN_CENTER)
     doc.finishPage(page)
+    if (back != null) {
+        val p2 = doc.startPage(PdfDocument.PageInfo.Builder(243, 153, 2).create())
+        p2.canvas.scale(.5f, .5f); back(p2.canvas); doc.finishPage(p2)
+    }
     sharePdf(context, doc, fileName)
 }
 

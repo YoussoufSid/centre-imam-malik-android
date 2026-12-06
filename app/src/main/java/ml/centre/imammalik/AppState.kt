@@ -212,6 +212,10 @@ class AppState {
                 Centre.address = snap.getString("address") ?: ""
                 Centre.academicYear = snap.getString("academicYear") ?: ""
                 Centre.currency = snap.getString("currency")?.ifBlank { null } ?: "فرنك"
+                fun names(f: String, def: List<String>) = (snap.get(f) as? List<*>)?.mapNotNull { (it as? String)?.trim()?.ifBlank { null } }
+                    ?.takeIf { it.isNotEmpty() } ?: def
+                Centre.followSubjects = names("followSubjects", listOf("اللغة العربية", "العلوم الشرعية", "الفرنسية", "الرياضيات"))
+                Centre.followActivities = names("followActivities", listOf("الرياضة", "النظافة", "نشاط ثقافي"))
                 settingsVersion++
             }
         }
@@ -288,7 +292,7 @@ class AppState {
             "phone" to student.phone.trim(), "address" to student.address.trim(),
             "enrollmentDate" to student.enrollmentDate.trim(), "status" to student.status,
             "monthlyFee" to student.monthlyFee, "registrationFee" to student.registrationFee,
-            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "updatedAt" to Date()
+            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "boarding" to student.boarding, "exitPermit" to student.exitPermit, "updatedAt" to Date()
         )
         // merge keeps fields edited elsewhere (e.g. hizb progress).
         val task = if (student.id.isBlank()) db.collection("students").document().set(data)
@@ -923,6 +927,38 @@ class AppState {
         audit("تعديل إعدادات المركز", name.trim())
     }
 
+    // ---------- Daily follow-up (subjects and activities) ----------
+
+    /** Marks of one day: studentId -> (item -> "p" took part / "a" absent). */
+    fun loadFollow(date: String, onReady: (Map<String, Map<String, String>>) -> Unit) {
+        db.collection("dailyFollow").whereEqualTo("date", date).get().addOnSuccessListener { l ->
+            val ids = students.map { it.id }.toSet()
+            onReady(l.documents.mapNotNull { d ->
+                val sid = d.getString("studentId") ?: return@mapNotNull null
+                @Suppress("UNCHECKED_CAST")
+                val marks = (d.get("marks") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+                if (sid in ids) sid to marks else null
+            }.toMap())
+        }.addOnFailureListener { message = arabicError(it.message) }
+    }
+
+    /** One student's follow-up days of a month ("yyyy-MM"): each entry is that day's marks. */
+    fun loadStudentFollow(studentId: String, month: String, onReady: (List<Map<String, String>>) -> Unit) {
+        db.collection("dailyFollow").whereEqualTo("studentId", studentId).get().addOnSuccessListener { l ->
+            onReady(l.documents.filter { (it.getString("date") ?: "").startsWith(month) }.map { d ->
+                @Suppress("UNCHECKED_CAST")
+                (d.get("marks") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+            })
+        }
+    }
+
+    fun saveFollowMark(student: Student, date: String, item: String, mark: String) {
+        db.collection("dailyFollow").document("${date}_${student.id}").set(mapOf(
+            "studentId" to student.id, "studentName" to student.name, "group" to student.group, "boarding" to student.boarding,
+            "date" to date, "marks" to mapOf(item to mark), "updatedAt" to Date()
+        ), SetOptions.merge()).addOnFailureListener { message = arabicError(it.message) }
+    }
+
     // ---------- Analytics ----------
 
     /** Recitation logs between two dates (inclusive), limited to the students this user can see. */
@@ -957,9 +993,9 @@ class AppState {
     }
 
     fun studentsCsv(): String = csv(listOf(listOf("الاسم", "الجنس", "تاريخ الميلاد", "المستوى", "الحلقة", "المعلم",
-        "هاتف ولي الأمر", "العنوان", "تاريخ التسجيل", "الحالة", "الأحزاب المحفوظة", "الرسوم الشهرية")) +
+        "هاتف ولي الأمر", "العنوان", "تاريخ التسجيل", "الحالة", "الأحزاب المحفوظة", "الرسوم الشهرية", "نوع الدوام")) +
         allStudents.map { listOf(it.name, it.gender, it.birthDate, it.level, it.group, it.teacher, it.phone, it.address,
-            it.enrollmentDate, it.status, it.hizbs, it.monthlyFee) })
+            it.enrollmentDate, it.status, it.hizbs, it.monthlyFee, it.boarding) })
 
     fun attendanceCsv(month: String, onReady: (String) -> Unit) {
         db.collection("attendance").whereGreaterThanOrEqualTo("date", "$month-01").whereLessThanOrEqualTo("date", "$month-31")
@@ -1053,7 +1089,9 @@ class AppState {
         monthlyFee = d.getLong("monthlyFee")?.toInt() ?: 0,
         registrationFee = d.getLong("registrationFee")?.toInt() ?: 0,
         photo = d.getString("photo") ?: "",
-        nameFr = d.getString("nameFr") ?: ""
+        nameFr = d.getString("nameFr") ?: "",
+        boarding = d.getString("boarding") ?: "",
+        exitPermit = d.getBoolean("exitPermit") ?: false
     )
 
     private fun toAnnouncement(d: DocumentSnapshot) = Announcement(

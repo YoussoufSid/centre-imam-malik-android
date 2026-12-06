@@ -62,6 +62,9 @@ object Centre {
     var address = ""
     var academicYear = ""
     var currency = "فرنك"
+    /** Subjects and activities followed day by day (editable by the administration on the website). */
+    var followSubjects: List<String> = listOf("اللغة العربية", "العلوم الشرعية", "الفرنسية", "الرياضيات")
+    var followActivities: List<String> = listOf("الرياضة", "النظافة", "نشاط ثقافي")
 
     /** "Centre name • address • phone" footer for documents. */
     fun contactLine(): String = listOf(address, phone.takeIf { it.isNotBlank() }?.let { "هاتف: ${ltr(it)}" } ?: "",
@@ -119,7 +122,11 @@ data class Student(
     /** Small JPEG data URL for the ID card ("" = no photo). */
     val photo: String = "",
     /** Name in French (ID card, reminders). Blank = the Arabic name is used. */
-    val nameFr: String = ""
+    val nameFr: String = "",
+    /** Attendance type, one of [Boarding.all] ("" = not set). */
+    val boarding: String = "",
+    /** Allowed to leave the centre: the administration prints an exit-permit card for the student. */
+    val exitPermit: Boolean = false
 ) {
     /** Name for French text. */
     val frenchName get() = nameFr.ifBlank { name }
@@ -451,3 +458,19 @@ val Surahs: List<Pair<String, Int>> = listOf(
     "قريش" to 4, "الماعون" to 7, "الكوثر" to 3, "الكافرون" to 6, "النصر" to 3,
     "المسد" to 5, "الإخلاص" to 4, "الفلق" to 5, "الناس" to 6
 )
+
+/** How a student spends the day at the centre. */
+object Boarding {
+    const val INTERNAL = "داخلي"          // stays at the centre all the time
+    const val SEMI = "شبه داخلي"          // morning to evening, lunch at the centre
+    const val EXTERNAL = "غير داخلي"      // morning, home for lunch, back in the afternoon
+    const val HALF = "نصف يومي"           // morning only or afternoon only
+    val all = listOf(INTERNAL, SEMI, EXTERNAL, HALF)
+    fun description(b: String) = when (b) {
+        INTERNAL -> "يبقى في المركز طوال الوقت"
+        SEMI -> "من الصباح إلى المساء ويتغدّى في المركز"
+        EXTERNAL -> "يأتي صباحًا، يعود للغداء، ثم يرجع مساءً"
+        HALF -> "يأتي صباحًا فقط أو مساءً فقط"
+        else -> ""
+    }
+}

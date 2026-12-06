@@ -31,7 +31,8 @@ fun StudentRow(s: Student, open: () -> Unit) {
             headlineContent = { Text(s.name, fontWeight = FontWeight.Bold) },
             supportingContent = {
                 Column {
-                    Text("المستوى: ${s.level.ifBlank { "غير محدد" }} • الحلقة: ${s.group.ifBlank { "غير محددة" }}")
+                    Text("المستوى: ${s.level.ifBlank { "غير محدد" }} • الحلقة: ${s.group.ifBlank { "غير محددة" }}" +
+                        (if (s.boarding.isNotBlank()) " • ${s.boarding}" else ""))
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HizbProgressBar(s.hizbs, Modifier.weight(1f))
@@ -57,10 +58,11 @@ fun StudentRow(s: Student, open: () -> Unit) {
 fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, onBulkAdd: () -> Unit = {}, open: (Student) -> Unit) {
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
+    var boardingFilter by remember { mutableStateOf<String?>(null) }
     val groups = state.students.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
     val shown = state.students.filter { s ->
         (query.isBlank() || s.name.contains(query.trim(), true) || s.phone.contains(query.trim())) &&
-            (group == null || s.group == group)
+            (group == null || s.group == group) && (boardingFilter == null || s.boarding == boardingFilter)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         if (me.isStaff) {
@@ -79,6 +81,13 @@ fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, 
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(group == null, { group = null }, { Text("الكل (${state.students.size})") })
                 groups.forEach { g -> FilterChip(group == g, { group = if (group == g) null else g }, { Text(g) }) }
+            }
+            if (state.students.any { it.boarding.isNotBlank() }) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Boarding.all.forEach { b ->
+                    FilterChip(boardingFilter == b, { boardingFilter = if (boardingFilter == b) null else b },
+                        { Text("$b (${state.students.count { it.boarding == b }})") })
+                }
             }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -103,6 +112,9 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
     var addLog by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     var cardOpen by remember { mutableStateOf(false) }
+    var facesOpen by remember { mutableStateOf(false) }
+    var followDays by remember(student.id) { mutableStateOf(emptyList<Map<String, String>>()) }
+    LaunchedEffect(student.id) { state.loadStudentFollow(student.id, today().take(7)) { followDays = it } }
     var payments by remember(student.id) { mutableStateOf(emptyList<Payment>()) }
     var grades by remember(student.id) { mutableStateOf(emptyList<Grade>()) }
     DisposableEffect(student.id) {
@@ -137,6 +149,8 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
                     InfoLine("تاريخ الميلاد", student.birthDate)
                     InfoLine("المستوى", student.level)
                     InfoLine("الحلقة", student.group)
+                    InfoLine("نوع الدوام", student.boarding)
+                    if (student.exitPermit) InfoLine("إذن الخروج", "🚪 مسموح")
                     InfoLine("المعلم", student.teacher)
                     InfoLine("العنوان", student.address)
                     InfoLine("تاريخ التسجيل", student.enrollmentDate)
@@ -176,8 +190,23 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
             }
         }
         if (me.isStaff) item {
-            OutlinedButton(onClick = { shareStudentCard(context, student) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { facesOpen = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Badge, null, tint = Green); Spacer(Modifier.width(6.dp)); Text("بطاقة الطالب (PDF)")
+            }
+        }
+        followTotals(followDays).takeIf { it.isNotEmpty() }?.let { totals -> item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("المتابعة اليومية — هذا الشهر", fontWeight = FontWeight.Bold, color = Green)
+                    totals.forEach { (item, pa) ->
+                        Text("$item: شارك ${pa.first} يومًا" + (if (pa.second > 0) " • غاب ${pa.second}" else ""), fontSize = 13.sp)
+                    }
+                }
+            }
+        } }
+        if (me.isAdmin && student.exitPermit) item {
+            OutlinedButton(onClick = { shareExitPermitCard(context, student) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.ExitToApp, null, tint = Color(0xFF8A1C1C)); Spacer(Modifier.width(6.dp)); Text("بطاقة إذن الخروج (PDF)")
             }
         }
         item {
@@ -210,6 +239,12 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
             }
         }
     }
+    if (facesOpen) AlertDialog(
+        onDismissRequest = { facesOpen = false }, title = { Text("بطاقة الطالب") },
+        text = { Text("اختر شكل البطاقة:") },
+        confirmButton = { Button(onClick = { facesOpen = false; shareStudentCard(context, student, twoFaces = true) }) { Text("وجهان (أمامي + خلفي)") } },
+        dismissButton = { TextButton(onClick = { facesOpen = false; shareStudentCard(context, student) }) { Text("وجه واحد") } }
+    )
     if (addLog) LogDialog(state, initialStudent = student) { addLog = false }
     if (cardOpen) {
         val terms = Terms.filter { t -> grades.any { it.term == t } }
@@ -271,8 +306,10 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
     var confirmDelete by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf(existing?.photo ?: "") }
     var nameFr by remember { mutableStateOf(existing?.nameFr ?: "") }
+    var boarding by remember { mutableStateOf(existing?.boarding ?: "") }
+    var exitPermit by remember { mutableStateOf(existing?.exitPermit ?: false) }
     val student = Student(existing?.id ?: "", name, gender, birthDate, level, group, teacher, phone, address, enrollmentDate, status,
-        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr)
+        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr, boarding = boarding, exitPermit = exitPermit)
 
     AlertDialog(
         onDismissRequest = close,
@@ -292,6 +329,18 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
                 AppField(level, { level = it }, "المستوى (مثال: الحزب 5)")
                 GroupField(state, group, { group = it }) { t -> if (teacher.isBlank()) teacher = t }
                 AppField(teacher, { teacher = it }, "المعلم أو المعلمة")
+                Text("نوع الدوام:", fontWeight = FontWeight.Bold)
+                Column {
+                    listOf("").plus(Boarding.all).forEach { b ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { boarding = b }) {
+                            RadioButton(selected = boarding == b, onClick = { boarding = b })
+                            Column {
+                                Text(b.ifBlank { "غير محدد" })
+                                if (b.isNotBlank()) Text(Boarding.description(b), fontSize = 12.sp, color = SubText)
+                            }
+                        }
+                    }
+                }
                 AppField(phone, { phone = it }, "هاتف ولي الأمر", KeyboardType.Phone)
                 AppField(address, { address = it }, "العنوان")
                 DateField(enrollmentDate, { enrollmentDate = it }, "تاريخ التسجيل")
@@ -299,6 +348,9 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
                     "الرسوم الشهرية بالفرنك (اتركها فارغة للإعفاء)", KeyboardType.Number)
                 if (state.profile?.isAdmin == true) AppField(regFee, { v -> regFee = v.filter { it.isDigit() }.take(7) },
                     "رسوم التسجيل بالفرنك (مرة واحدة)", KeyboardType.Number)
+                if (state.profile?.isAdmin == true) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { exitPermit = !exitPermit }) {
+                    Checkbox(exitPermit, { exitPermit = it }); Text("🚪 له إذن بالخروج (تُطبع له بطاقة الإذن)")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("الحالة:", fontWeight = FontWeight.Bold)
                     listOf("نشط", "متوقف").forEach { st ->

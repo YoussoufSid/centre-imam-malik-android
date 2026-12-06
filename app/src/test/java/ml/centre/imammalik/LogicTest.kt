@@ -411,4 +411,19 @@ class LogicTest {
         assertTrue(reminderMessage(a, "المركز", "", payDay = 28).contains("قبل يوم 28"))
         assertEquals("Octobre 2026", frenchMonthName("2026-10"))
     }
+
+    @Test
+    fun follow_marksCycleAndBoardingTypes() {
+        assertEquals("p", nextFollowMark(""))
+        assertEquals("a", nextFollowMark("p"))
+        assertEquals("", nextFollowMark("a"))
+        assertEquals(4, Boarding.all.size)
+        assertTrue(Boarding.all.all { Boarding.description(it).isNotBlank() })
+    }
+
+    @Test
+    fun follow_totalsCountMarks() {
+        val t = followTotals(listOf(mapOf("رياضيات" to "p", "رياضة" to "a"), mapOf("رياضيات" to "p", "رياضة" to "")))
+        assertEquals(2 to 0, t["رياضيات"]); assertEquals(0 to 1, t["رياضة"])
+    }
 }

@@ -312,6 +312,14 @@ body.dark .hcard b, body.dark .hnums b { color: #7fd4ac; }
 .idc-photo { width: 18mm; height: 21mm; border: 1px solid #ccc; border-radius: 1.5mm; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 6.5pt; background: #fff; }
 .idc-no { color: #075B3A; font-weight: 800; font-size: 7pt; white-space: nowrap; }
 .idc-foot { background: #075B3A; color: #fff; text-align: center; font-size: 6.5pt; padding: 1mm; }
+.idcard.back { background: #fffdf5; }
+.idcard.permit .idc-head, .idcard.permit .idc-foot { background: #8a1c1c; }
+.idcard.permit { border-color: #8a1c1c; }
+.idc-rules { flex: 1; margin: 0; padding: 0 3mm 0 0; list-style: disc; font-size: 6.4pt; line-height: 1.5; }
+.idc-rules .fr { display: block; color: #6b7280; font-size: 5.4pt; line-height: 1.2; }
+.idcard.back .idc-side { width: 22mm; } .idcard.back .qr { position: static; width: 20mm; height: 20mm; }
+.idcard.back .idc-body { align-items: center; }
+.chk { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-weight: 700; } .chk input { width: auto; }
 @media print { body.cert-mode .cards-sheet { padding: 0; gap: 3mm 4mm; } .idcard { border-style: solid; border-color: #ddd; } }
 
 /* bilingual card: Arabic in Tajawal, French in Lato */
