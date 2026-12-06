@@ -417,7 +417,6 @@ function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows
 }
 const cardHtml = (s) => idCardHtml({ kindAr: "بطاقة طالب", kindFr: "Carte d'élève", name: s.name, number: studentNumber(s.id), photo: s.photo, qr: qrText(s), bi: true,
   rows: [["الاسم", "Nom et prénom", esc(s.name), esc(s.nameFr || "")], ["الحلقة", "Groupe", esc(s.group || ""), null],
-    ["المعلم", "Enseignant", esc(s.teacher || ""), null],
     ["الميلاد", "Né(e) le", s.birthDate ? fr(frDate(s.birthDate)) : "", s.birthDate ? fr(frDate(s.birthDate)) : ""],
     ["هاتف الولي", "Tuteur", s.phone ? fr(s.phone) : "", s.phone ? fr(s.phone) : ""],
     ["التسجيل", "Inscription", s.enrollmentDate ? fr(frDate(s.enrollmentDate)) : "", s.enrollmentDate ? fr(frDate(s.enrollmentDate)) : ""]] });

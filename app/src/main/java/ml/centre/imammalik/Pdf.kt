@@ -183,7 +183,7 @@ fun shareStudentCard(context: Context, student: Student, twoFaces: Boolean = fal
     val phone = student.phone.takeIf { it.isNotBlank() }?.let { ltr(it) } ?: ""
     val rows = listOf(
         BiRow("الاسم", "Nom et prénom", student.name, student.nameFr),
-        BiRow("الحلقة", "Groupe", student.group, null), BiRow("المعلم", "Enseignant", student.teacher, null),
+        BiRow("الحلقة", "Groupe", student.group, null),
         BiRow("الميلاد", "Né(e) le", date(student.birthDate), date(student.birthDate)),
         BiRow("هاتف الولي", "Tuteur", phone, phone),
         BiRow("التسجيل", "Inscription", date(student.enrollmentDate), date(student.enrollmentDate)))
@@ -287,12 +287,16 @@ private fun shareIdCard(context: Context, kindAr: String, kindFr: String, name: 
                 c.drawRect(left + xx * cell, top + yy * cell, left + (xx + 1) * cell, top + (yy + 1) * cell, dark)
         }
         val left0 = 124f; val right0 = W - 20f; var y = 88f
+        val m1 = Paint().apply { textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD }
+        val m2 = Paint().apply { textSize = 9f }
         for (r in biRows) {
-            c.rtlText("${r.arLabel}: ${r.arValue.ifBlank { "………" }}", right0, y, 220f, 11.5f, 0xFF222222.toInt(), bold = true)
-            val fv = r.frValue
-            c.ltrText("${r.frLabel} : " + (fv ?: ""), left0, y + 1.5f, 200f, 9f, 0xFF666666.toInt(), bold = false)
-            c.line(left0, y + 19f, right0, 0xFFEADFB8.toInt(), 1f)
-            y += 27f
+            val ar = "${r.arLabel}: ${r.arValue.ifBlank { "………" }}"
+            val fr = "${r.frLabel} : " + (r.frValue ?: "")
+            // French on the same line when both fit, otherwise on the line below
+            val sameLine = m1.measureText(ar) + m2.measureText(fr) + 14f <= right0 - left0
+            c.rtlText(ar, right0, y, right0 - left0, 11.5f, 0xFF222222.toInt(), bold = true)
+            if (sameLine) { c.ltrText(fr, left0, y + 1.5f, right0 - left0, 9f, 0xFF666666.toInt()); c.line(left0, y + 19f, right0, 0xFFEADFB8.toInt(), 1f); y += 25f }
+            else { c.ltrText(fr, left0, y + 17f, right0 - left0, 9f, 0xFF666666.toInt()); c.line(left0, y + 33f, right0, 0xFFEADFB8.toInt(), 1f); y += 38f }
         }
     } else {
     // photo box + number
