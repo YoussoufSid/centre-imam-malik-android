@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=38";
-import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=38";
+import { startFrench } from "./i18n.js?v=39";
+import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=39";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=38";
+import { firebaseConfig } from "./firebase-config.js?v=39";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -297,7 +297,8 @@ function render() {
       <button id="refreshApp" class="side-btn">🔄 تحديث التطبيق</button>
       <button id="theme" class="side-btn">${dark() ? "☀️ الوضع النهاري" : "🌙 الوضع الليلي"}</button>
       <button id="logout" class="side-btn danger-soft">↩ تسجيل الخروج</button></div></aside>
-    <main><div class="print-head"><img src="logo.png" alt=""><h3>${esc(state.settings.name || DEFAULT_NAME)}</h3>
+    <main><button id="langTop" class="lang-float notr no-print" type="button" aria-label="Langue / اللغة">🌐 ${LANG === "fr" ? "العربية" : "Français"}</button>
+      <div class="print-head"><img src="logo.png" alt=""><h3>${esc(state.settings.name || DEFAULT_NAME)}</h3>
       <div>${esc(contactLine())}</div></div>${navigator.onLine ? "" : '<div class="offline-bar">📴 بدون إنترنت — تعمل بالبيانات المحفوظة على الجهاز، وتُرسل التغييرات وحدها عند عودة الاتصال</div>'}
       ${state.loaded ? views[allowed]() : '<div class="center muted">جارٍ تحميل البيانات…</div>'}</main>
     <nav class="bnav">${bnavL.map(([r, i, t]) => `<a href="#/${r}" class="${allowed === r ? "on" : ""}"><span>${i}</span>${t}</a>`).join("")}
@@ -305,7 +306,7 @@ function render() {
       ${bnavR.map(([r, i, t]) => `<a href="#/${r}" class="${allowed === r ? "on" : ""}"><span>${i}</span>${t}</a>`).join("")}
       <a href="javascript:void 0" id="moreBtn" class="${state.menuOpen ? "on" : ""}"><span>☰</span>الإدارة</a></nav></div>`;
   ["#theme", "#theme2"].forEach((id) => { $(id).onclick = () => { localStorage.setItem("theme", dark() ? "light" : "dark"); applyTheme(); render(); }; });
-  $("#langBtn").onclick = toggleLang; $("#langSide").onclick = toggleLang;
+  $("#langBtn").onclick = toggleLang; $("#langSide").onclick = toggleLang; $("#langTop").onclick = toggleLang;
   $("#searchBtn").onclick = () => { location.hash = "#/students"; setTimeout(() => $("#fq")?.focus(), 200); };
   $("#moreBtn").onclick = () => { state.menuOpen = !state.menuOpen; render(); };
   $("#backdrop").onclick = () => { state.menuOpen = false; render(); };
