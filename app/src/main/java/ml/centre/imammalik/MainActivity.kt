@@ -301,31 +301,8 @@ private fun Dashboard(state: AppState, me: AppUser) {
     if (profileId != null && profileStudent == null && state.students.isNotEmpty()) profileId = null
     val onMain = profileStudent == null && screen == null
 
-    Scaffold(
-        topBar = { Column {
-            TopAppBar(
-                title = { OrnateTitle(profileStudent?.name ?: Screens.title(screen) ?: "مركز الإمام مالك") },
-                navigationIcon = {
-                    if (!onMain) IconButton(onClick = { if (profileStudent != null) profileId = null else screen = null }) {
-                        Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Green, titleContentColor = Color.White),
-                actions = {
-                    if (me.isStaff) {
-                        val (icon, msg) = when {
-                            state.hasPendingWrites -> Icons.Default.CloudUpload to "توجد تغييرات محفوظة على الهاتف بانتظار الاتصال بالإنترنت، وستُرسل تلقائيًا."
-                            state.isOffline -> Icons.Default.CloudOff to "لا يوجد اتصال؛ تعرض البيانات المحفوظة على الهاتف، ويمكنك متابعة العمل."
-                            else -> Icons.Default.CloudDone to "كل البيانات متزامنة مع الخادم ✅"
-                        }
-                        IconButton(onClick = { state.message = msg }) {
-                            Icon(icon, "حالة المزامنة", tint = if (state.hasPendingWrites || state.isOffline) Gold else Color.White)
-                        }
-                    }
-                    if (profileStudent != null && me.isStaff) IconButton(onClick = { editStudent = profileStudent }) {
-                        Icon(Icons.Default.Edit, "تعديل", tint = Color.White)
-                    }
-                    AppMenu(buildList {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val menuEntries = buildList {
                         if (me.isStaff) add(MenuEntry("الحلقات", Icons.Default.Diversity3) { open(Screens.HALAQAT) })
                         if (me.isAdmin) {
                             add(MenuEntry("الموظفون والرواتب", Icons.Default.CoPresent) { open(Screens.TEACHERS) })
@@ -349,7 +326,47 @@ private fun Dashboard(state: AppState, me: AppUser) {
                                     else -> "أنت تستخدم أحدث إصدار (${BuildConfig.VERSION_NAME}) ✅"
                                 }
                             }
-                        })
+        }
+    val centreTabs = tabs.mapIndexed { i, t -> DrawerItem(t.title, t.icon, onMain && tab == i) { screen = null; profileId = null; tab = i } }
+    val inCentre = setOf("الحلقات", "المتابعة اليومية", "التقويم الدراسي", "الإحصائيات")
+    val inAdmin = setOf("الموظفون والرواتب", "إضافة طلاب دفعة واحدة", "حسابات المستخدمين", "سجل العمليات", "تصدير البيانات", "إعدادات المركز")
+    fun entry(e: MenuEntry) = DrawerItem(e.title, e.icon, false, e.onClick)
+    val drawerSections = buildList {
+        add("فضاء المركز" to (centreTabs.filter { it.title != "المالية" } + menuEntries.filter { it.title in inCentre }.map(::entry)))
+        if (me.isAdmin) add("الإدارة" to (centreTabs.filter { it.title == "المالية" } +
+            DrawerItem("إعلان جديد", Icons.Default.Campaign, false) { announceOpen = true } +
+            menuEntries.filter { it.title in inAdmin }.map(::entry)))
+        add("التطبيق" to menuEntries.filter { it.title !in inCentre && it.title !in inAdmin }.map(::entry))
+    }
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = onMain, drawerContent = {
+        AppDrawer(drawerSections, showAdd = me.isStaff, onAdd = { scope.launch { drawer.close() }; addOpen = true }) { run -> scope.launch { drawer.close() }; run() }
+    }) {
+    Scaffold(
+        topBar = { Column {
+            TopAppBar(
+                title = { OrnateTitle(profileStudent?.name ?: Screens.title(screen) ?: "مركز الإمام مالك") },
+                navigationIcon = {
+                    if (!onMain) IconButton(onClick = { if (profileStudent != null) profileId = null else screen = null }) {
+                        Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
+                    } else IconButton(onClick = { scope.launch { drawer.open() } }) {
+                        Icon(Icons.Default.Menu, "القائمة", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Green, titleContentColor = Color.White),
+                actions = {
+                    if (me.isStaff) {
+                        val (icon, msg) = when {
+                            state.hasPendingWrites -> Icons.Default.CloudUpload to "توجد تغييرات محفوظة على الهاتف بانتظار الاتصال بالإنترنت، وستُرسل تلقائيًا."
+                            state.isOffline -> Icons.Default.CloudOff to "لا يوجد اتصال؛ تعرض البيانات المحفوظة على الهاتف، ويمكنك متابعة العمل."
+                            else -> Icons.Default.CloudDone to "كل البيانات متزامنة مع الخادم ✅"
+                        }
+                        IconButton(onClick = { state.message = msg }) {
+                            Icon(icon, "حالة المزامنة", tint = if (state.hasPendingWrites || state.isOffline) Gold else Color.White)
+                        }
+                    }
+                    if (profileStudent != null && me.isStaff) IconButton(onClick = { editStudent = profileStudent }) {
+                        Icon(Icons.Default.Edit, "تعديل", tint = Color.White)
+                    }
                         add(MenuEntry("لوحة الحاسوب", Icons.Default.Computer) {
                             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse(WEB_DASHBOARD_URL))) }
@@ -372,6 +389,8 @@ private fun Dashboard(state: AppState, me: AppUser) {
                     NavigationBarItem(selected = tab == i, onClick = { tab = i },
                         icon = { Icon(item.icon, item.title) }, label = { Text(item.title, maxLines = 1) })
                 }
+                NavigationBarItem(selected = false, onClick = { scope.launch { drawer.open() } },
+                    icon = { Icon(Icons.Default.Menu, "المزيد") }, label = { Text("المزيد", maxLines = 1) })
             }
         },
         floatingActionButton = {
@@ -430,6 +449,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
                 ) { Text(msg, Modifier.padding(14.dp), color = Color.White) }
             }
         }
+    }
     }
     if (addOpen) StudentDialog(state, null) { addOpen = false }
     if (announceOpen) AnnouncementDialog(state) { announceOpen = false }
