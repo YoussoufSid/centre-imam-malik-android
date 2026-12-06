@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         FirebaseApp.initializeApp(this)
         FirebaseFirestore.getInstance().firestoreSettings = FirebaseFirestoreSettings.Builder()
             .setPersistenceEnabled(true).build()
-        ThemePref.load(this)
+        ThemePref.load(this); Lang.load(this)
         UpdatePref.load(this)
         setContent { ImamMalikApp() }
     }
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ImamMalikApp() {
     val state = remember { AppState() }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.fr) LayoutDirection.Ltr else LayoutDirection.Rtl)) {
         MaterialTheme(
             colorScheme = if (ThemePref.dark) darkColorScheme(primary = Green, secondary = Gold, background = Cream, surface = CardBg,
                 onPrimary = Color.White, onBackground = Color(0xFFE6ECE9), onSurface = Color(0xFFE6ECE9),
@@ -358,6 +358,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
                             Icons.Default.Wifi) { UpdatePref.toggle(context) })
                         add(MenuEntry(if (ThemePref.dark) "الوضع النهاري" else "الوضع الليلي",
                             if (ThemePref.dark) Icons.Default.LightMode else Icons.Default.DarkMode) { ThemePref.toggle(context) })
+                        add(MenuEntry(if (Lang.fr) "العربية" else "Français", Icons.Default.Language) { Lang.toggle(context) })
                         add(MenuEntry("حول التطبيق", Icons.Default.Info) { aboutOpen = true })
                         add(MenuEntry("تسجيل الخروج", Icons.Default.Logout) { logoutOpen = true })
                     })
