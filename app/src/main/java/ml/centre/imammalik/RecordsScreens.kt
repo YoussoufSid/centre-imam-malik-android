@@ -1,6 +1,9 @@
 package ml.centre.imammalik
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,30 +25,54 @@ import androidx.compose.ui.window.Dialog
 
 // ================= Attendance =================
 
+private fun statusColor(st: String) = when (st) {
+    AttendanceStatus.PRESENT -> Color(0xFF2E9E6A)
+    AttendanceStatus.LATE -> Color(0xFFE0A100)
+    AttendanceStatus.ABSENT -> Color(0xFFD64545)
+    else -> Color(0xFF6B7FA8)
+}
+
+/** Daily attendance: compact header, colour-coded counts (the last one filters the not-yet-recorded), one row per student. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceScreen(state: AppState) {
     var group by rememberSaveable { mutableStateOf("") }
     var boarding by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
+    var onlyPending by rememberSaveable { mutableStateOf(false) }
     val allActive = state.students.filter { it.status == "نشط" }
     val groups = allActive.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
-    val active = allActive.filter { (group == "" || it.group == group) && (boarding == "" || it.boarding == boarding) &&
-        (query.isBlank() || it.name.contains(query.trim(), true) || it.nameFr.contains(query.trim(), true)) }
     val byStudent = state.dayAttendance.associateBy { it.studentId }
+    val scoped = allActive.filter { (group == "" || it.group == group) && (boarding == "" || it.boarding == boarding) &&
+        (query.isBlank() || it.name.contains(query.trim(), true) || it.nameFr.contains(query.trim(), true)) }
+    val active = if (onlyPending) scoped.filter { it.id !in byStudent } else scoped
     val isToday = state.attendanceDate == today()
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val pending = scoped.count { it.id !in byStudent }
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { state.changeAttendanceDate(-1) }) { Icon(Icons.Default.ChevronRight, "اليوم السابق") }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (isToday) "حضور اليوم" else "حضور يوم سابق", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(ltr(state.attendanceDate), color = SubText)
+                Text(if (isToday) "حضور اليوم" else "حضور يوم سابق", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(ltr(state.attendanceDate), color = SubText, fontSize = 13.sp)
             }
             IconButton(onClick = { state.changeAttendanceDate(1) }, enabled = !isToday) { Icon(Icons.Default.ChevronLeft, "اليوم التالي") }
         }
-        val counts = AttendanceStatus.all.associateWith { st -> active.count { byStudent[it.id]?.status == st } }
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            AttendanceStatus.all.forEach { st -> Text("$st: ${counts[st]}", fontSize = 13.sp) }
-            Text("بلا تسجيل: ${active.count { it.id !in byStudent }}", fontSize = 13.sp, color = Color.Gray)
+        // counts: coloured, always visible; the grey one filters the students still to record
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AttendanceStatus.all.forEach { st ->
+                val n = scoped.count { byStudent[it.id]?.status == st }
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(statusColor(st).copy(alpha = .15f)).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$n", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = statusColor(st))
+                    Text(st, fontSize = 11.sp, color = statusColor(st))
+                }
+            }
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                .background(if (onlyPending) Color(0xFF455A64) else Color.Gray.copy(alpha = .15f)).clickable { onlyPending = !onlyPending }
+                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$pending", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (onlyPending) Color.White else Color.DarkGray)
+                Text("لم يُسجَّل", fontSize = 11.sp, color = if (onlyPending) Color.White else Color.DarkGray)
+            }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("بحث بالاسم") }, singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) })
@@ -54,24 +81,32 @@ fun AttendanceScreen(state: AppState) {
             groups.forEach { g -> FilterChip(group == g, { group = if (group == g) "" else g }, { Text(g, maxLines = 1) }) }
         }
         if (allActive.any { it.boarding.isNotBlank() }) BoardingChips(boarding, allActive) { boarding = it }
-        if (active.isNotEmpty()) OutlinedButton(onClick = { state.markAllPresent(active) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.DoneAll, null); Spacer(Modifier.width(6.dp)); Text("تسجيل حضور الجميع غير المسجلين")
+        if (pending > 0) TextButton(onClick = { state.markAllPresent(scoped) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Icon(Icons.Default.DoneAll, null); Spacer(Modifier.width(6.dp)); Text("تسجيل حضور الباقين ($pending)")
         }
         if (active.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (allActive.isEmpty()) "لا يوجد طلاب نشطون" else "لا توجد نتائج", color = Color.Gray)
-        } else LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (allActive.isEmpty()) "لا يوجد طلاب نشطون" else if (onlyPending && scoped.isNotEmpty()) "تم تسجيل الجميع ✅" else "لا توجد نتائج", color = Color.Gray)
+        } else LazyColumn(contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(active, key = { it.id }) { s ->
                 val current = byStudent[s.id]?.status
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
-                    Column(Modifier.padding(12.dp)) {
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            Text(listOf(s.group, s.boarding).filter { it.isNotBlank() }.joinToString(" • "), color = Color.Gray, fontSize = 12.sp)
+                            StudentAvatar(s, 32.dp); Spacer(Modifier.width(8.dp))
+                            Text(s.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(listOf(s.group.substringBefore(" –"), s.boarding).filter { it.isNotBlank() }.joinToString(" • "), color = Color.Gray, fontSize = 11.sp,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AttendanceStatus.all.forEach { st ->
-                                FilterChip(selected = current == st, onClick = { state.setAttendance(s, st) },
-                                    label = { Text(st, fontSize = 13.sp) }, modifier = Modifier.weight(1f))
+                                val on = current == st
+                                Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (on) statusColor(st) else statusColor(st).copy(alpha = .1f))
+                                    .clickable { state.setAttendance(s, st) }, contentAlignment = Alignment.Center) {
+                                    Text(st, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (on) Color.White else statusColor(st))
+                                }
                             }
                         }
                     }

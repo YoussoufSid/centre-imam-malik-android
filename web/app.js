@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=37";
-import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=37";
+import { startFrench } from "./i18n.js?v=38";
+import { followTotals, normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=38";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=37";
+import { firebaseConfig } from "./firebase-config.js?v=38";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -230,25 +230,41 @@ window.addEventListener("online", () => { toast("✅ عاد الاتصال با�
 window.addEventListener("offline", () => { toast("📴 انقطع الإنترنت — يمكنك متابعة العمل"); render(); });
 
 // ---------------------------------------------------------------- automatic update
-// Every published version bumps "app.js?v=N" in index.html. The page checks it on open, every 10 minutes and
-// when the window comes back to the front; if it changed, it reloads by itself (unless a form is open).
+// Every published version bumps "app.js?v=N" in index.html. The page checks it on open, every 3 minutes and
+// when the window comes back to the front. When a newer version exists it reloads by itself as soon as nobody
+// is working (no form or window open, nothing being typed); until then a bar shows and it retries every 5 seconds.
 const MY_VERSION = new URL(import.meta.url).searchParams.get("v");
+let updateWaiting = false;
+const busyNow = () => {
+  const el = document.activeElement;
+  const typing = el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== "checkbox" && (el.value || "").length > 0;
+  return !$("#modal").classList.contains("hidden") || document.body.classList.contains("cert-mode") || typing;
+};
+function waitForIdleThenReload() {
+  if (updateWaiting) return; updateWaiting = true;
+  let bar = $("#updbar");
+  if (!bar) { bar = document.createElement("div"); bar.id = "updbar"; document.body.appendChild(bar); }
+  bar.innerHTML = `🔄 يتوفر تحديث جديد للموقع <button class="btn small gold" id="updnow">تحديث الآن</button>`;
+  $("#updnow").onclick = () => location.reload();
+  const tick = () => { if (!busyNow()) { bar.textContent = "🔄 جارٍ تحديث الموقع…"; setTimeout(() => location.reload(), 400); } else setTimeout(tick, 5000); };
+  setTimeout(tick, 1500);
+}
 async function checkForUpdate() {
+  if (updateWaiting) return;
   try {
+    navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
     const html = await (await fetch("index.html?u=" + Date.now(), { cache: "no-store" })).text();
     const v = (/app\.js\?v=(\d+)/.exec(html) || [])[1];
     if (!v || !MY_VERSION || v === MY_VERSION) return;
-    const busy = () => !$("#modal").classList.contains("hidden") || document.body.classList.contains("cert-mode");
-    let bar = $("#updbar");
-    if (!bar) { bar = document.createElement("div"); bar.id = "updbar"; document.body.appendChild(bar); }
-    bar.innerHTML = `🔄 يتوفر تحديث جديد للموقع <button class="btn small gold" id="updnow">تحديث الآن</button>`;
-    $("#updnow").onclick = () => location.reload();
-    if (!busy()) setTimeout(() => { if (!busy()) location.reload(); }, 4000);
+    waitForIdleThenReload();
   } catch { /* offline: try again later */ }
 }
 checkForUpdate();
-setInterval(checkForUpdate, 10 * 60 * 1000);
+setInterval(checkForUpdate, 3 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
+window.addEventListener("focus", checkForUpdate);
+// A new service worker took control (installed desktop app): load the new files as soon as it is idle.
+navigator.serviceWorker?.addEventListener("controllerchange", () => { if (MY_VERSION) checkForUpdate(); });
 const dark = () => localStorage.getItem("theme") === "dark";
 const applyTheme = () => document.body.classList.toggle("dark", dark());
 applyTheme();
