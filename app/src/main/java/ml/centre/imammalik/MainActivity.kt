@@ -121,6 +121,10 @@ private fun AuthScreen(state: AppState) {
                 Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                 listOf(Green.copy(alpha = .25f), Green.copy(alpha = .93f)))))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = { Lang.toggle(ctx) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Text(if (Lang.fr) "العربية" else "Français", color = Color.White, fontWeight = FontWeight.Bold)
+            }
             Column(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.centre_logo), "شعار المركز",
@@ -276,6 +280,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
     // Automatic update: the dialog opens by itself once per launch when a newer version is published.
     var updateDialog by rememberSaveable { mutableStateOf(false) }
     var updateOffered by rememberSaveable { mutableStateOf(false) }
+    var lastAutoTry by remember { mutableLongStateOf(-30 * 60_000L) }
     // Fully automatic: right after the app is opened (nobody is typing yet) a newer version downloads and installs
     // by itself. Later in the session only the banner is shown, so work in progress is never interrupted.
     val openedAt = remember { android.os.SystemClock.elapsedRealtime() }
@@ -292,7 +297,14 @@ private fun Dashboard(state: AppState, me: AppUser) {
     DisposableEffect(context) {
         val lifecycle = (context as? androidx.activity.ComponentActivity)?.lifecycle
         val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) scope.launch { fetchLatestVersion()?.let { latestVersion = it } }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) scope.launch {
+                val v = fetchLatestVersion() ?: return@launch
+                latestVersion = v
+                // Automatic: coming back to the app installs a newer version by itself (at most once every 30 minutes).
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (isNewerVersion(v, BuildConfig.VERSION_NAME) && !UpdateState.running && now - lastAutoTry > 30 * 60_000L &&
+                    !(UpdatePref.wifiOnly && isMeteredNow(context))) { lastAutoTry = now; runUpdate(context, manual = false) }
+            }
         }
         lifecycle?.addObserver(observer)
         onDispose { lifecycle?.removeObserver(observer) }
@@ -368,6 +380,9 @@ private fun Dashboard(state: AppState, me: AppUser) {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Green, titleContentColor = Color.White),
                 actions = {
+                    TextButton(onClick = { Lang.toggle(context) }) {
+                        Text(if (Lang.fr) "عربي" else "FR", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                     if (me.isStaff) {
                         val (icon, msg) = when {
                             state.hasPendingWrites -> Icons.Default.CloudUpload to "توجد تغييرات محفوظة على الهاتف بانتظار الاتصال بالإنترنت، وستُرسل تلقائيًا."
