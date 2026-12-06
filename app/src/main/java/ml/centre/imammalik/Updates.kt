@@ -172,6 +172,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 suspend fun runUpdate(context: Context, manual: Boolean) {
     if (UpdateState.running) return
     UpdateState.running = true
+    UpdateState.notice = null   // an old notice must not hide the progress card
     try {
         UpdateState.progress = 0f
         val f = downloadUpdate(context) { UpdateState.progress = it }

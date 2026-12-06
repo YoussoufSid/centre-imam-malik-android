@@ -434,4 +434,11 @@ class LogicTest {
         assertEquals("Toutes les halaqat", translateFr("كل الحلقات"))
         assertEquals("abc 123", translateFr("abc 123"))
     }
+
+    @Test
+    fun french_appPhrasesAndFragments() {
+        assertEquals("Tous les élèves ont payé ce mois-ci", translateFr("جميع الطلاب دفعوا هذا الشهر"))
+        assertTrue(translateFr("تم حذف الدرجة").startsWith("Note supprimée"))
+        assertEquals("Annuler", translateFr("تراجع"))
+    }
 }

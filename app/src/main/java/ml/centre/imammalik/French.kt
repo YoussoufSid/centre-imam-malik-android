@@ -32,7 +32,7 @@ object Lang {
 private val ARABIC = Regex("[\\u0600-\\u06FF]")
 private const val LETTER = "[\\u0621-\\u065F\\u0670\\u0671]"   // a phrase must not touch another Arabic letter
 private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
-private val phraseMap: Map<String, String> by lazy { FR_PHRASES.associate { norm(it.first) to it.second } }
+private val phraseMap: Map<String, String> by lazy { (FR_PHRASES + FR_APP_PHRASES).associate { norm(it.first) to it.second } }
 private val phraseRegex: Regex by lazy {
     val keys = phraseMap.keys.sortedByDescending { it.length }
     Regex("(?<!$LETTER)(?:" + keys.joinToString("|") { Regex.escape(it).replace(" ", "\\E\\s+\\Q") } + ")(?!$LETTER)")
