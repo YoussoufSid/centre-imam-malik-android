@@ -426,4 +426,12 @@ class LogicTest {
         val t = followTotals(listOf(mapOf("رياضيات" to "p", "رياضة" to "a"), mapOf("رياضيات" to "p", "رياضة" to "")))
         assertEquals(2 to 0, t["رياضيات"]); assertEquals(0 to 1, t["رياضة"])
     }
+
+    @Test
+    fun french_translatesKnownPhrasesAndKeepsNames() {
+        assertEquals("Halaqa", translateFr("الحلقة"))
+        assertEquals("محمد", translateFr("محمد"))
+        assertEquals("Toutes les halaqat", translateFr("كل الحلقات"))
+        assertEquals("abc 123", translateFr("abc 123"))
+    }
 }
