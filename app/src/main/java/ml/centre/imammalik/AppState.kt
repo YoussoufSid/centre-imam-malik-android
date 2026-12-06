@@ -288,7 +288,7 @@ class AppState {
             "phone" to student.phone.trim(), "address" to student.address.trim(),
             "enrollmentDate" to student.enrollmentDate.trim(), "status" to student.status,
             "monthlyFee" to student.monthlyFee, "registrationFee" to student.registrationFee,
-            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "updatedAt" to Date()
+            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "boarding" to student.boarding, "updatedAt" to Date()
         )
         // merge keeps fields edited elsewhere (e.g. hizb progress).
         val task = if (student.id.isBlank()) db.collection("students").document().set(data)
@@ -957,9 +957,9 @@ class AppState {
     }
 
     fun studentsCsv(): String = csv(listOf(listOf("الاسم", "الجنس", "تاريخ الميلاد", "المستوى", "الحلقة", "المعلم",
-        "هاتف ولي الأمر", "العنوان", "تاريخ التسجيل", "الحالة", "الأحزاب المحفوظة", "الرسوم الشهرية")) +
+        "هاتف ولي الأمر", "العنوان", "تاريخ التسجيل", "الحالة", "الأحزاب المحفوظة", "الرسوم الشهرية", "نوع الدوام")) +
         allStudents.map { listOf(it.name, it.gender, it.birthDate, it.level, it.group, it.teacher, it.phone, it.address,
-            it.enrollmentDate, it.status, it.hizbs, it.monthlyFee) })
+            it.enrollmentDate, it.status, it.hizbs, it.monthlyFee, it.boarding) })
 
     fun attendanceCsv(month: String, onReady: (String) -> Unit) {
         db.collection("attendance").whereGreaterThanOrEqualTo("date", "$month-01").whereLessThanOrEqualTo("date", "$month-31")
@@ -1053,7 +1053,8 @@ class AppState {
         monthlyFee = d.getLong("monthlyFee")?.toInt() ?: 0,
         registrationFee = d.getLong("registrationFee")?.toInt() ?: 0,
         photo = d.getString("photo") ?: "",
-        nameFr = d.getString("nameFr") ?: ""
+        nameFr = d.getString("nameFr") ?: "",
+        boarding = d.getString("boarding") ?: ""
     )
 
     private fun toAnnouncement(d: DocumentSnapshot) = Announcement(

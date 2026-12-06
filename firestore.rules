@@ -22,7 +22,7 @@ service cloud.firestore {
     function okStr(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
     function validStudent() {
       let d = request.resource.data;
-      return okStr(d, 'name', 120) && okStr(d, 'nameFr', 120) && okStr(d, 'photo', 60000) && okStr(d, 'phone', 40) && okStr(d, 'address', 200);
+      return okStr(d, 'name', 120) && okStr(d, 'nameFr', 120) && okStr(d, 'photo', 60000) && okStr(d, 'phone', 40) && okStr(d, 'address', 200) && okStr(d, 'boarding', 20);
     }
     function validLog() {
       let d = request.resource.data;

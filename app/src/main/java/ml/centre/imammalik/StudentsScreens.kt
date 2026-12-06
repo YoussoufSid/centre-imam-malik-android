@@ -31,7 +31,8 @@ fun StudentRow(s: Student, open: () -> Unit) {
             headlineContent = { Text(s.name, fontWeight = FontWeight.Bold) },
             supportingContent = {
                 Column {
-                    Text("المستوى: ${s.level.ifBlank { "غير محدد" }} • الحلقة: ${s.group.ifBlank { "غير محددة" }}")
+                    Text("المستوى: ${s.level.ifBlank { "غير محدد" }} • الحلقة: ${s.group.ifBlank { "غير محددة" }}" +
+                        (if (s.boarding.isNotBlank()) " • ${s.boarding}" else ""))
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HizbProgressBar(s.hizbs, Modifier.weight(1f))
@@ -57,10 +58,11 @@ fun StudentRow(s: Student, open: () -> Unit) {
 fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, onBulkAdd: () -> Unit = {}, open: (Student) -> Unit) {
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
+    var boardingFilter by remember { mutableStateOf<String?>(null) }
     val groups = state.students.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
     val shown = state.students.filter { s ->
         (query.isBlank() || s.name.contains(query.trim(), true) || s.phone.contains(query.trim())) &&
-            (group == null || s.group == group)
+            (group == null || s.group == group) && (boardingFilter == null || s.boarding == boardingFilter)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         if (me.isStaff) {
@@ -79,6 +81,13 @@ fun StudentsScreen(state: AppState, me: AppUser, onGradeEntry: () -> Unit = {}, 
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(group == null, { group = null }, { Text("الكل (${state.students.size})") })
                 groups.forEach { g -> FilterChip(group == g, { group = if (group == g) null else g }, { Text(g) }) }
+            }
+            if (state.students.any { it.boarding.isNotBlank() }) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Boarding.all.forEach { b ->
+                    FilterChip(boardingFilter == b, { boardingFilter = if (boardingFilter == b) null else b },
+                        { Text("$b (${state.students.count { it.boarding == b }})") })
+                }
             }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -137,6 +146,7 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
                     InfoLine("تاريخ الميلاد", student.birthDate)
                     InfoLine("المستوى", student.level)
                     InfoLine("الحلقة", student.group)
+                    InfoLine("نوع الدوام", student.boarding)
                     InfoLine("المعلم", student.teacher)
                     InfoLine("العنوان", student.address)
                     InfoLine("تاريخ التسجيل", student.enrollmentDate)
@@ -271,8 +281,9 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
     var confirmDelete by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf(existing?.photo ?: "") }
     var nameFr by remember { mutableStateOf(existing?.nameFr ?: "") }
+    var boarding by remember { mutableStateOf(existing?.boarding ?: "") }
     val student = Student(existing?.id ?: "", name, gender, birthDate, level, group, teacher, phone, address, enrollmentDate, status,
-        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr)
+        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr, boarding = boarding)
 
     AlertDialog(
         onDismissRequest = close,
@@ -292,6 +303,18 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
                 AppField(level, { level = it }, "المستوى (مثال: الحزب 5)")
                 GroupField(state, group, { group = it }) { t -> if (teacher.isBlank()) teacher = t }
                 AppField(teacher, { teacher = it }, "المعلم أو المعلمة")
+                Text("نوع الدوام:", fontWeight = FontWeight.Bold)
+                Column {
+                    listOf("").plus(Boarding.all).forEach { b ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { boarding = b }) {
+                            RadioButton(selected = boarding == b, onClick = { boarding = b })
+                            Column {
+                                Text(b.ifBlank { "غير محدد" })
+                                if (b.isNotBlank()) Text(Boarding.description(b), fontSize = 12.sp, color = SubText)
+                            }
+                        }
+                    }
+                }
                 AppField(phone, { phone = it }, "هاتف ولي الأمر", KeyboardType.Phone)
                 AppField(address, { address = it }, "العنوان")
                 DateField(enrollmentDate, { enrollmentDate = it }, "تاريخ التسجيل")

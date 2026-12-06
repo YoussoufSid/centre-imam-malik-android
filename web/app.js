@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=33";
-import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=33";
+import { startFrench } from "./i18n.js?v=34";
+import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=34";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=33";
+import { firebaseConfig } from "./firebase-config.js?v=34";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -81,7 +81,7 @@ const state = {
   students: [], halaqat: [], payments: [], expenses: [], staff: [], payroll: [], unsub: [], loaded: false,
   calendars: {},
   memo: { period: "WEEK", anchor: today(), group: "", key: null, logs: null, loading: null },
-  filters: { q: "", group: "", feeMonth: currentMonth(), expMonth: currentMonth(), year: currentMonth(), payMonth: currentMonth() }
+  filters: { q: "", group: "", boarding: "", feeMonth: currentMonth(), expMonth: currentMonth(), year: currentMonth(), payMonth: currentMonth() }
 };
 // The administration is whoever has role "admin" in their users document (no e-mail is written in the code).
 const isAdmin = () => state.profile?.role === "admin";
@@ -301,12 +301,17 @@ function render() {
   if (focus && document.getElementById(focus)) { const el = document.getElementById(focus); el.focus(); try { el.setSelectionRange(caret, caret); } catch {} }
 }
 const bind = {};
-const filterStudents = (list) => list.filter((s) =>
+const BOARDING = [["داخلي", "يبقى في المركز طوال الوقت"], ["شبه داخلي", "من الصباح إلى المساء ويتغدّى في المركز"],
+  ["غير داخلي", "يأتي صباحًا، يعود للغداء، ثم يرجع مساءً"], ["نصف يومي", "يأتي صباحًا فقط أو مساءً فقط"]];
+const filterStudents = (list) => list.filter((s) => (!state.filters.boarding || s.boarding === state.filters.boarding) &&
   (!state.filters.q || (s.name || "").includes(state.filters.q.trim()) || (s.nameFr || "").toLowerCase().includes(state.filters.q.trim().toLowerCase()) || (s.phone || "").includes(state.filters.q.trim())) &&
   (!state.filters.group || (state.filters.group === "-" ? !s.group : s.group === state.filters.group)));
 const groupSelect = (id = "fgroup") => `<select id="${id}"><option value="">كل الحلقات</option>${groups().map((g) =>
   `<option ${state.filters.group === g ? "selected" : ""}>${esc(g)}</option>`).join("")}<option value="-" ${state.filters.group === "-" ? "selected" : ""}>بدون حلقة</option></select>`;
+const boardingSelect = () => `<select id="fboard"><option value="">كل أنواع الدوام</option>${BOARDING.map(([b]) =>
+  `<option value="${b}" ${state.filters.boarding === b ? "selected" : ""}>${b} (${state.students.filter((s) => s.boarding === b).length})</option>`).join("")}</select>`;
 function bindFilters() {
+  const fb = $("#fboard"); if (fb) fb.onchange = () => { state.filters.boarding = fb.value; render(); };
   const q = $("#fq"); if (q) q.oninput = () => { state.filters.q = q.value; render(); };
   const g = $("#fgroup"); if (g) g.onchange = () => { state.filters.group = g.value; render(); };
 }
@@ -905,19 +910,19 @@ bind.home = () => {
 function viewStudents() {
   const list = filterStudents(state.students);
   return `<h1>الطلاب</h1><div class="sub">${state.students.length} طالب مسجل</div>
-  <div class="toolbar"><input id="fq" placeholder="🔍 بحث بالاسم أو الهاتف" value="${esc(state.filters.q)}">${groupSelect()}
+  <div class="toolbar"><input id="fq" placeholder="🔍 بحث بالاسم أو الهاتف" value="${esc(state.filters.q)}">${groupSelect()}${boardingSelect()}
     <button class="btn" id="add">+ إضافة طالب</button><button class="btn outline" id="cards">🪪 بطاقات الطلاب</button><button class="btn outline" id="frimp">🔤 استيراد الأسماء الفرنسية</button><button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
     <span class="muted">${list.length} نتيجة</span></div>
-  <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الاسم</th><th>الجنس</th><th>الحلقة</th><th>المعلم</th><th>هاتف ولي الأمر</th>
+  <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الاسم</th><th>الجنس</th><th>الحلقة</th><th>الدوام</th><th>المعلم</th><th>هاتف ولي الأمر</th>
   <th class="num">الأحزاب</th>${isAdmin() ? '<th class="num">الرسوم الشهرية</th>' : ""}<th>الحالة</th><th class="no-print"></th></tr></thead><tbody>
-  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><span class="avatar">${safePhoto(s.photo) ? `<img src="${safePhoto(s.photo)}" alt="">` : ""}</span><b>${esc(s.name)}</b>${s.nameFr ? `<div class="fr muted" style="font-size:12px">${esc(s.nameFr)}</div>` : ""}</td><td>${esc(s.gender)}</td><td>${esc(s.group)}</td>
+  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><span class="avatar">${safePhoto(s.photo) ? `<img src="${safePhoto(s.photo)}" alt="">` : ""}</span><b>${esc(s.name)}</b>${s.nameFr ? `<div class="fr muted" style="font-size:12px">${esc(s.nameFr)}</div>` : ""}</td><td>${esc(s.gender)}</td><td>${esc(s.group)}</td><td>${esc(s.boarding)}</td>
     <td>${esc(s.teacher)}</td><td>${guardianPhone(s)}</td><td class="num">${s.hizbs || 0}/60</td>
     ${isAdmin() ? `<td class="num">${num(s.monthlyFee)}</td>` : ""}
     <td><span class="chip ${(s.status || ACTIVE) === ACTIVE ? "ok" : "gray"}">${esc(s.status || ACTIVE)}</span></td>
     <td class="actions no-print"><button class="btn small outline" data-edit="${s.id}">تعديل</button>
     <button class="btn small gold" data-cert="${s.id}" title="شهادة">🎓</button>
     <button class="btn small outline" data-card="${s.id}" title="بطاقة الطالب">🪪</button>
-    ${isAdmin() ? `<button class="btn small danger" data-del="${s.id}">حذف</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">لا توجد نتائج</td></tr>`}
+    ${isAdmin() ? `<button class="btn small danger" data-del="${s.id}">حذف</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="11" class="muted">لا توجد نتائج</td></tr>`}
   </tbody></table></div>`;
 }
 bind.students = () => {
@@ -1000,6 +1005,7 @@ function studentForm(s) {
     <label>Nom complet en français (الاسم بالفرنسية)</label><input id="nfr" dir="ltr" style="text-align:left" value="${esc(s.nameFr)}" placeholder="Ex. Adama Diallo">
     <div class="row2"><div><label>الجنس</label><select id="g"><option></option><option ${s.gender === "ذكر" ? "selected" : ""}>ذكر</option><option ${s.gender === "أنثى" ? "selected" : ""}>أنثى</option></select></div>
     <div><label>الحلقة</label><select id="gr"><option value="">بدون حلقة</option>${opts}</select></div></div>
+    <label>نوع الدوام</label><select id="bo"><option value="">غير محدد</option>${BOARDING.map(([b, d]) => `<option value="${b}" ${s.boarding === b ? "selected" : ""}>${b} — ${d}</option>`).join("")}</select>
     <div class="row2"><div><label>تاريخ الميلاد</label><input id="bd" type="date" value="${esc(s.birthDate)}"></div>
     <div><label>تاريخ التسجيل</label><input id="ed" type="date" value="${esc(s.enrollmentDate)}"></div></div>
     <div class="row2"><div><label>هاتف ولي الأمر</label><input id="ph" dir="ltr" value="${esc(s.phone)}"></div>
@@ -1015,7 +1021,7 @@ function studentForm(s) {
     b.querySelector("#save").onclick = () => {
       const v = (id) => b.querySelector("#" + id)?.value?.trim() ?? "";
       if (!v("n")) { toast("اسم الطالب مطلوب"); return; }
-      const data = { name: v("n"), nameFr: v("nfr"), gender: v("g"), group: v("gr"), birthDate: v("bd"), enrollmentDate: v("ed"), phone: v("ph"),
+      const data = { name: v("n"), nameFr: v("nfr"), gender: v("g"), group: v("gr"), boarding: v("bo"), birthDate: v("bd"), enrollmentDate: v("ed"), phone: v("ph"),
         teacher: v("t"), level: v("lv"), address: v("ad"), status: v("st"), updatedAt: new Date() };
       if (isAdmin()) { data.monthlyFee = +v("mf") || 0; data.registrationFee = +v("rf") || 0; }
       const ref = s.id ? doc(db, "students", s.id) : doc(collection(db, "students"));
