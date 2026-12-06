@@ -92,6 +92,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
+    // Daily follow-up of subjects and activities (one document per student per day).
+    match /dailyFollow/{recordId} {
+      allow read: if isStaff() || linkedTo(resource.data.studentId);
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
     match /quranLogs/{recordId} {
       allow read: if isStaff() || linkedTo(resource.data.studentId);
       allow create, update: if isStaff() && validLog();

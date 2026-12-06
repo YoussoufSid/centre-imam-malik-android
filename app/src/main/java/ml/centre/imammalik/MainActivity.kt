@@ -336,6 +336,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
                             add(MenuEntry("سجل العمليات", Icons.Default.History) { open(Screens.AUDIT) })
                         }
                         if (me.isStaff) add(MenuEntry("الإحصائيات", Icons.Default.Insights) { open(Screens.STATS) })
+                        if (me.isStaff) add(MenuEntry("المتابعة اليومية", Icons.Default.Checklist) { open(Screens.FOLLOW) })
                         if (me.isStaff) add(MenuEntry("التقويم الدراسي", Icons.Default.CalendarMonth) { open(Screens.CALENDAR) })
                         add(MenuEntry("التحقق من التحديثات", Icons.Default.SystemUpdate) {
                             state.message = "جارٍ التحقق من التحديثات…"
@@ -393,6 +394,7 @@ private fun Dashboard(state: AppState, me: AppUser) {
                     Screens.TEACHERS -> TeachersScreen(state)
                     Screens.AUDIT -> AuditScreen(state)
                     Screens.CALENDAR -> CalendarScreen(state, me)
+                    Screens.FOLLOW -> FollowScreen(state)
                 }
             } else when (tabs[tab].title) {
                 "الرئيسية" -> Column {
@@ -447,7 +449,9 @@ object Screens {
     const val TEACHERS = "teachers"
     const val AUDIT = "audit"
     const val CALENDAR = "calendar"
+    const val FOLLOW = "follow"
     fun title(s: String?): String? = when (s) {
+        FOLLOW -> "المتابعة اليومية"
         SETTINGS -> "إعدادات المركز"
         STATS -> "الإحصائيات"
         GRADES -> "إدخال الدرجات"

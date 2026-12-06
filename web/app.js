@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=34";
-import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=34";
+import { startFrench } from "./i18n.js?v=35";
+import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=35";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=34";
+import { firebaseConfig } from "./firebase-config.js?v=35";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -80,6 +80,7 @@ const state = {
   user: null, profile: null, settings: { name: DEFAULT_NAME, currency: "فرنك", phone: DEFAULT_PHONE },
   students: [], halaqat: [], payments: [], expenses: [], staff: [], payroll: [], unsub: [], loaded: false,
   calendars: {},
+  follow: { date: today(), group: "", boarding: "", key: null, marks: {}, quran: new Set() },
   memo: { period: "WEEK", anchor: today(), group: "", key: null, logs: null, loading: null },
   filters: { q: "", group: "", boarding: "", feeMonth: currentMonth(), expMonth: currentMonth(), year: currentMonth(), payMonth: currentMonth() }
 };
@@ -201,7 +202,7 @@ function renderLogin() {
 // [route, icon, label, adminOnly, section]
 const NAV = [
   ["home", "🏠", "الرئيسية", false, ""],
-  ["students", "👥", "الطلاب", false, "التعليم"], ["halaqat", "🕌", "الحلقات", false, "التعليم"], ["quran", "📖", "الحفظ والمراجعة", false, "التعليم"], ["calendar", "📅", "التقويم الدراسي", false, "التعليم"],
+  ["students", "👥", "الطلاب", false, "التعليم"], ["halaqat", "🕌", "الحلقات", false, "التعليم"], ["quran", "📖", "الحفظ والمراجعة", false, "التعليم"], ["follow", "✅", "المتابعة اليومية", false, "التعليم"], ["calendar", "📅", "التقويم الدراسي", false, "التعليم"],
   ["fees", "💰", "الرسوم الشهرية", true, "المالية"], ["registration", "📝", "رسوم التسجيل", true, "المالية"],
   ["expenses", "🧾", "المصروفات", true, "المالية"], ["summary", "📊", "الملخص المالي", true, "المالية"], ["report", "📄", "البيانات المالية الشهرية", true, "المالية"],
   ["staff", "👨‍🏫", "الموظفون", true, "الموظفون"], ["payroll", "💵", "الرواتب", true, "الموظفون"],
@@ -256,7 +257,7 @@ const route = () => (location.hash.replace("#/", "") || "home");
 function render() {
   if (!state.user || !state.profile || !isStaff()) return;
   const r = route();
-  const views = { home: viewHome, students: viewStudents, halaqat: viewHalaqat, fees: viewFees, registration: viewRegistration, expenses: viewExpenses, summary: viewSummary, staff: viewStaff, payroll: viewPayroll, phone: viewPhone, report: viewReport, settings: viewSettings, quran: viewQuran, calendar: viewCalendar, guide: viewGuide };
+  const views = { home: viewHome, students: viewStudents, halaqat: viewHalaqat, fees: viewFees, registration: viewRegistration, expenses: viewExpenses, summary: viewSummary, staff: viewStaff, payroll: viewPayroll, phone: viewPhone, report: viewReport, settings: viewSettings, quran: viewQuran, follow: viewFollow, calendar: viewCalendar, guide: viewGuide };
   const allowed = NAV.find((n) => n[0] === r && (!n[3] || isAdmin())) ? r : "home";
   const focus = document.activeElement?.id; const caret = document.activeElement?.selectionStart;
   const title = NAV.find((n) => n[0] === allowed);
@@ -542,6 +543,68 @@ bind.quran = () => {
   document.querySelectorAll("[data-hifz]").forEach((b) => b.onclick = () => memoForm(st(b.dataset.hifz), LOG_NEW));
   document.querySelectorAll("[data-rev]").forEach((b) => b.onclick = () => memoForm(st(b.dataset.rev), LOG_REV));
 };
+// ---------------------------------------------------------------- daily follow-up (subjects + activities, per student)
+const DEF_SUBJECTS = ["اللغة العربية", "العلوم الشرعية", "الفرنسية", "الرياضيات"], DEF_ACTIVITIES = ["الرياضة", "النظافة", "نشاط ثقافي"];
+const followItems = () => ({ subjects: state.settings.followSubjects?.length ? state.settings.followSubjects : DEF_SUBJECTS,
+  activities: state.settings.followActivities?.length ? state.settings.followActivities : DEF_ACTIVITIES });
+const MARK = { p: ["✓", "شارك", "ok"], a: ["✗", "غاب", "no"] };
+function loadFollow(date) {
+  const f = state.follow; if (f.loading === date) return; f.loading = date;
+  Promise.all([getDocs(query(collection(db, "dailyFollow"), where("date", "==", date))),
+    getDocs(query(collection(db, "quranLogs"), where("date", "==", date)))]).then(([fq, qq]) => {
+    f.marks = {}; fq.docs.forEach((d) => { f.marks[d.data().studentId] = d.data().marks || {}; });
+    f.quran = new Set(qq.docs.map((d) => d.data().studentId)); f.key = date; render();
+  }).catch((e) => { f.loading = null; fail(e); });
+}
+function viewFollow() {
+  const f = state.follow; if (f.key !== f.date) loadFollow(f.date);
+  const { subjects, activities } = followItems(), cols = subjects.concat(activities);
+  const list = state.students.filter((s) => (s.status || ACTIVE) === ACTIVE && (!f.group || s.group === f.group) && (!f.boarding || s.boarding === f.boarding));
+  const ys = academicStart(f.date), off = offDaysFor(ys).includes(isoDow(f.date));
+  const cell = (s, item) => { const v = f.key === f.date ? (f.marks[s.id] || {})[item] : ""; const m = MARK[v];
+    return `<td class="num"><button class="btn small ${m ? (v === "p" ? "" : "danger") : "outline"}" data-fs="${s.id}" data-fi="${esc(item)}" title="${m ? m[1] : "غير مسجَّل"}">${m ? m[0] : "·"}</button></td>`; };
+  const tot = (item) => list.filter((s) => (f.marks[s.id] || {})[item] === "p").length;
+  return `<h1>المتابعة اليومية</h1><div class="sub">الحفظ والمواد الدراسية والأنشطة — لكل طالب حسب دوامه</div>
+  <div class="toolbar"><button class="btn outline small" id="fp">◀</button><input type="date" id="fd" value="${f.date}"><button class="btn outline small" id="fn" ${f.date >= today() ? "disabled" : ""}>▶</button>
+    <select id="fg"><option value="">كل الحلقات</option>${groups().map((g) => `<option ${f.group === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>${BOARDING_SELECT_FOLLOW()}
+    ${isAdmin() ? '<button class="btn outline small no-print" id="fedit">✏️ المواد والأنشطة</button>' : ""}<button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
+    ${f.key !== f.date ? '<span class="muted">جارٍ التحميل…</span>' : ""}</div>
+  ${off ? `<div class="ev-banner">🕌 ${WEEKDAYS[isoDow(f.date) - 1]}: عطلة أسبوعية</div>` : ""}
+  <div class="muted">اضغط الخانة: ✓ شارك ← ✗ غاب ← فارغ. الحفظ يظهر تلقائيًا من «الحفظ والمراجعة».</div>
+  <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الطالب</th><th>الدوام</th><th>الحفظ</th>
+    ${subjects.map((x) => `<th>${esc(x)}</th>`).join("")}${activities.map((x) => `<th>🎯 ${esc(x)}</th>`).join("")}</tr></thead><tbody>
+  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(s.name)}</b><div class="muted" style="font-size:12px">${esc(s.group || "")}</div></td>
+    <td>${esc(s.boarding || "—")}</td><td class="num">${f.key === f.date ? (f.quran.has(s.id) ? '<span class="chip ok">سُجّل</span>' : '<span class="chip no">—</span>') : ""}</td>
+    ${cols.map((c) => cell(s, c)).join("")}</tr>`).join("") || `<tr><td colspan="${4 + cols.length}" class="muted">لا يوجد طلاب</td></tr>`}
+  </tbody>${list.length ? `<tfoot><tr><td></td><td><b>المشاركون</b></td><td></td><td class="num">${list.filter((s) => f.quran.has(s.id)).length}</td>${cols.map((c) => `<td class="num">${tot(c)}</td>`).join("")}</tr></tfoot>` : ""}</table></div>`;
+}
+const BOARDING_SELECT_FOLLOW = () => `<select id="fb"><option value="">كل أنواع الدوام</option>${BOARDING.map(([b]) => `<option ${state.follow.boarding === b ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+bind.follow = () => {
+  const f = state.follow, go = (d) => { f.date = d; render(); };
+  $("#fd").onchange = (e) => e.target.value && go(e.target.value > today() ? today() : e.target.value);
+  $("#fp").onclick = () => go(dAdd(f.date, -1)); $("#fn").onclick = () => go(dAdd(f.date, 1));
+  $("#fg").onchange = (e) => { f.group = e.target.value; render(); }; $("#fb").onchange = (e) => { f.boarding = e.target.value; render(); };
+  document.querySelectorAll("[data-fs]").forEach((b) => b.onclick = () => {
+    const s = state.students.find((x) => x.id === b.dataset.fs), item = b.dataset.fi;
+    const cur = (f.marks[s.id] || {})[item] || "", next = cur === "" ? "p" : cur === "p" ? "a" : "";
+    f.marks[s.id] = { ...(f.marks[s.id] || {}), [item]: next }; render();
+    setDoc(doc(db, "dailyFollow", `${f.date}_${s.id}`), { studentId: s.id, studentName: s.name, group: s.group || "", boarding: s.boarding || "", date: f.date,
+      marks: { [item]: next }, updatedAt: new Date() }, { merge: true }).catch(fail);
+  });
+  const ed = $("#fedit"); if (ed) ed.onclick = () => {
+    const { subjects, activities } = followItems();
+    openModal(`<h3>المواد والأنشطة</h3><label>المواد الدراسية (واحدة في كل سطر)</label><textarea id="fsb" rows="5">${esc(subjects.join("\n"))}</textarea>
+      <label>الأنشطة (واحد في كل سطر)</label><textarea id="fac" rows="4">${esc(activities.join("\n"))}</textarea>
+      <div class="modal-actions"><button class="btn" id="save">حفظ</button><button class="btn outline" id="cancel">إلغاء</button></div>`, (b) => {
+      b.querySelector("#cancel").onclick = closeModal;
+      b.querySelector("#save").onclick = () => {
+        const L = (id) => b.querySelector(id).value.split("\n").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, 12);
+        setDoc(doc(db, "settings", "centre"), { followSubjects: L("#fsb"), followActivities: L("#fac") }, { merge: true }).then(() => toast("تم الحفظ")).catch(fail); closeModal();
+      };
+    });
+  };
+};
+
 /** Quick entry: pre-filled from the student's last record of this type; a grade button saves. */
 async function memoForm(s, type) {
   let last = null;
@@ -758,7 +821,7 @@ function showWelcome() {
 }
 
 // ---------------------------------------------------------------- backup & restore (all data in one file)
-const BACKUP_COLLECTIONS = ["students", "halaqat", "payments", "expenses", "teachers", "payroll", "settings", "quranLogs", "attendance", "grades",
+const BACKUP_COLLECTIONS = ["students", "halaqat", "payments", "expenses", "teachers", "payroll", "settings", "quranLogs", "dailyFollow", "attendance", "grades",
   "cashAdvances", "teacherAttendance", "announcements", "users", "auditLog"];
 const NO_RESTORE = ["users", "auditLog"];   // kept in the file for reference; never written back (accounts and the audit trail are protected)
 /** Firestore timestamps are stored as {__ts: milliseconds} so they come back as real dates. */

@@ -212,6 +212,10 @@ class AppState {
                 Centre.address = snap.getString("address") ?: ""
                 Centre.academicYear = snap.getString("academicYear") ?: ""
                 Centre.currency = snap.getString("currency")?.ifBlank { null } ?: "فرنك"
+                fun names(f: String, def: List<String>) = (snap.get(f) as? List<*>)?.mapNotNull { (it as? String)?.trim()?.ifBlank { null } }
+                    ?.takeIf { it.isNotEmpty() } ?: def
+                Centre.followSubjects = names("followSubjects", listOf("اللغة العربية", "العلوم الشرعية", "الفرنسية", "الرياضيات"))
+                Centre.followActivities = names("followActivities", listOf("الرياضة", "النظافة", "نشاط ثقافي"))
                 settingsVersion++
             }
         }
@@ -921,6 +925,28 @@ class AppState {
             "feeDueDay" to feeDueDay.coerceIn(1, 31), "feePayDay" to feePayDay.coerceIn(1, 31), "updatedAt" to Date()
         ), SetOptions.merge()).addOnFailureListener { message = arabicError(it.message) }
         audit("تعديل إعدادات المركز", name.trim())
+    }
+
+    // ---------- Daily follow-up (subjects and activities) ----------
+
+    /** Marks of one day: studentId -> (item -> "p" took part / "a" absent). */
+    fun loadFollow(date: String, onReady: (Map<String, Map<String, String>>) -> Unit) {
+        db.collection("dailyFollow").whereEqualTo("date", date).get().addOnSuccessListener { l ->
+            val ids = students.map { it.id }.toSet()
+            onReady(l.documents.mapNotNull { d ->
+                val sid = d.getString("studentId") ?: return@mapNotNull null
+                @Suppress("UNCHECKED_CAST")
+                val marks = (d.get("marks") as? Map<String, Any?>).orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+                if (sid in ids) sid to marks else null
+            }.toMap())
+        }.addOnFailureListener { message = arabicError(it.message) }
+    }
+
+    fun saveFollowMark(student: Student, date: String, item: String, mark: String) {
+        db.collection("dailyFollow").document("${date}_${student.id}").set(mapOf(
+            "studentId" to student.id, "studentName" to student.name, "group" to student.group, "boarding" to student.boarding,
+            "date" to date, "marks" to mapOf(item to mark), "updatedAt" to Date()
+        ), SetOptions.merge()).addOnFailureListener { message = arabicError(it.message) }
     }
 
     // ---------- Analytics ----------

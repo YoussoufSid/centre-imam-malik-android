@@ -62,6 +62,9 @@ object Centre {
     var address = ""
     var academicYear = ""
     var currency = "فرنك"
+    /** Subjects and activities followed day by day (editable by the administration on the website). */
+    var followSubjects: List<String> = listOf("اللغة العربية", "العلوم الشرعية", "الفرنسية", "الرياضيات")
+    var followActivities: List<String> = listOf("الرياضة", "النظافة", "نشاط ثقافي")
 
     /** "Centre name • address • phone" footer for documents. */
     fun contactLine(): String = listOf(address, phone.takeIf { it.isNotBlank() }?.let { "هاتف: ${ltr(it)}" } ?: "",

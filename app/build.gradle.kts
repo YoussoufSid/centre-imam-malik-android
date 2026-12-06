@@ -22,8 +22,8 @@ android {
         applicationId = "ml.centre.imammalik"
         minSdk = 24
         targetSdk = 35
-        versionCode = 38
-        versionName = "2.22.0"
+        versionCode = 39
+        versionName = "2.23.0"
     }
     // Fixed debug key (public, committed): only used as a fallback so CI builds stay installable over each other.
     // When the private release key is configured (CI secrets → env vars below), the release APK is signed with it instead.
