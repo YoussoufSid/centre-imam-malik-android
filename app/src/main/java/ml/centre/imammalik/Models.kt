@@ -124,7 +124,9 @@ data class Student(
     /** Name in French (ID card, reminders). Blank = the Arabic name is used. */
     val nameFr: String = "",
     /** Attendance type, one of [Boarding.all] ("" = not set). */
-    val boarding: String = ""
+    val boarding: String = "",
+    /** Allowed to leave the centre: the administration prints an exit-permit card for the student. */
+    val exitPermit: Boolean = false
 ) {
     /** Name for French text. */
     val frenchName get() = nameFr.ifBlank { name }

@@ -1,6 +1,6 @@
 // Centre Imam Malik — web admin dashboard (same Firestore data as the Android app).
-import { startFrench } from "./i18n.js?v=35";
-import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=35";
+import { startFrench } from "./i18n.js?v=36";
+import { normAr, parseNamePairs, matchFrenchNames, LOG_REV, AR_MONTHS, monthName, shiftMonth, academicMonths, yearLabel, studentNumber, staffNumber, SURAHS, LOG_NEW, GRADES, dParse, dKey, dAdd, dm, TERM_NAMES, academicStart, defaultTerms, DEFAULT_OFF, WEEKDAYS, isoDow, isSchoolDay, schoolDays, termIndexAt, eventsOn, upcomingEvents, ayat, gradeScore, gradeFromScore, logOrder, summarizeMemo, nextPosition, plainNum, periodRange as _periodRange, shiftPeriod as _shiftPeriod, isMonthDue as _isMonthDue, feeArrears as _feeArrears } from "./logic.js?v=36";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -9,7 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, writeBatch,
   getDocs, query, where, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=35";
+import { firebaseConfig } from "./firebase-config.js?v=36";
 
 const WELCOME = "أهلًا وسهلًا بكم في مركز الإمام مالك لتحفيظ القرآن الكريم والدراسات الإسلامية";
 const HADITH = "«خيرُكم مَن تعلَّم القرآنَ وعلَّمه»";
@@ -374,10 +374,10 @@ function qrSvg(text) {
 }
 /** Bilingual (Arabic / French) ID card. French text uses a Latin font (class "fr"). */
 const fr = (t) => `<span class="fr">${esc(t)}</span>`;
-function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows }) {
+function idCardHtml({ kindAr, kindFr, name, nameFr = "", number, photo, qr, rows, cls = "" }) {
   const year = yearLabel(currentMonth());
   const row = ([ar, frLabel, v]) => v ? `<div class="idc-row"><span class="lbl">${ar} <span class="fr">${frLabel}</span></span><span class="val">${v}</span></div>` : "";
-  return `<div class="idcard"><div class="idc-head"><img src="logo.png" alt=""><div class="idc-titles"><b>${esc(state.settings.name || DEFAULT_NAME)}</b>
+  return `<div class="idcard ${cls}"><div class="idc-head"><img src="logo.png" alt=""><div class="idc-titles"><b>${esc(state.settings.name || DEFAULT_NAME)}</b>
       <em class="fr">${CENTRE_FR}</em><span class="idc-kind">${kindAr} <i class="fr">${kindFr}</i> • ${fr(year)}</span></div></div>
     <div class="idc-body"><div class="idc-info">${qrSvg(qr)}<div class="idc-name">${esc(name)}</div>${nameFr ? `<div class="idc-name-fr fr">${esc(nameFr)}</div>` : ""}${rows.map(row).join("")}</div>
       <div class="idc-side"><div class="idc-photo">${safePhoto(photo) ? `<img src="${safePhoto(photo)}" alt="">` : `<span>الصورة</span>${fr("Photo")}`}</div>
@@ -401,10 +401,40 @@ function printStaffCards(list) {
   showPrintOverlay(`<div class="cards-sheet">${list.map(staffCardHtml).join("")}</div>`,
     `${list.length} بطاقة — 10 بطاقات في كل صفحة A4، قصّها على الخطوط`);
 }
+/** Back of the student card: rules, what to do when found, big QR code. */
+const cardBackHtml = (s) => `<div class="idcard back"><div class="idc-head"><img src="logo.png" alt=""><div class="idc-titles"><b>${esc(state.settings.name || DEFAULT_NAME)}</b>
+    <em class="fr">${CENTRE_FR}</em></div></div>
+  <div class="idc-body"><ul class="idc-rules">
+    <li>البطاقة شخصية ولا يجوز إعارتها. ${fr("Carte personnelle, non cessible.")}</li>
+    <li>تُعرض عند الدخول والخروج. ${fr("À présenter à l'entrée et à la sortie.")}</li>
+    <li>عند ضياعها أبلغ الإدارة فورًا. ${fr("En cas de perte, prévenir l'administration.")}</li>
+    <li>إن وجدتَها فاتصل بـ ${state.settings.phone ? fr(state.settings.phone) : "الإدارة"}. ${fr("Si trouvée, appelez.")}</li>
+    ${s.boarding ? `<li><b>الدوام: ${esc(s.boarding)}</b></li>` : ""}</ul>
+    <div class="idc-side">${qrSvg(qrText(s))}<div class="idc-no">${fr("N° " + studentNumber(s.id))}</div></div></div>
+  <div class="idc-foot"><div>${fr("Le directeur")} — المدير ${esc(state.settings.director || "")}</div><div>${esc(state.settings.address || "داودابوغو، باماكو")}</div></div></div>`;
+/** Unified exit-permit card (printed by the administration for students allowed to leave the centre). */
+const permitHtml = (s) => idCardHtml({ kindAr: "بطاقة إذن الخروج", kindFr: "Autorisation de sortie", name: s.name, nameFr: s.nameFr, number: studentNumber(s.id), photo: s.photo,
+  qr: qrText(s), rows: [["الحلقة", "Groupe", esc(s.group || "")], ["الدوام", "Régime", esc(s.boarding || "")],
+    ["ولي الأمر", "Tuteur", s.phone ? fr(s.phone) : '<span class="blank-fill"></span>'],
+    ["التاريخ والساعة", "Date / heure", '<span class="blank-fill"></span>']], cls: "permit" });
+const FACES_KEY = "cardFaces";
 function printCards(list) {
   if (!list.length) { toast("لا يوجد طلاب"); return; }
-  showPrintOverlay(`<div class="cards-sheet">${list.map(cardHtml).join("")}</div>`,
-    `${list.length} بطاقة — 10 بطاقات في كل صفحة A4، قصّها على الخطوط`);
+  const go = (faces) => { localStorage.setItem(FACES_KEY, faces); closeModal();
+    showPrintOverlay(`<div class="cards-sheet ${faces === "2" ? "two" : ""}">${list.map((s) => cardHtml(s) + (faces === "2" ? cardBackHtml(s) : "")).join("")}</div>`,
+      faces === "2" ? `${list.length} بطاقة بوجهين — الوجه الأمامي بجانب الخلفي، قصّهما والصقهما ظهرًا لظهر`
+        : `${list.length} بطاقة — 10 بطاقات في كل صفحة A4، قصّها على الخطوط`); };
+  openModal(`<h3>🪪 بطاقات الطلاب (${list.length})</h3><p class="muted">اختر شكل البطاقة:</p>
+    <div class="modal-actions" style="flex-direction:column;align-items:stretch">
+    <button class="btn ${localStorage.getItem(FACES_KEY) !== "2" ? "" : "outline"}" id="f1">وجه واحد (الأمامي فقط)</button>
+    <button class="btn ${localStorage.getItem(FACES_KEY) === "2" ? "" : "outline"}" id="f2">وجهان (أمامي + خلفي بالقواعد)</button>
+    <button class="btn outline" id="cancel">إلغاء</button></div>`, (b) => {
+    b.querySelector("#f1").onclick = () => go("1"); b.querySelector("#f2").onclick = () => go("2"); b.querySelector("#cancel").onclick = closeModal; });
+}
+function printPermits(list) {
+  if (!list.length) { toast("لا يوجد طلاب لهم إذن خروج. فعّل «إذن الخروج» في ملف الطالب"); return; }
+  showPrintOverlay(`<div class="cards-sheet">${list.map(permitHtml).join("")}</div>`,
+    `${list.length} بطاقة إذن خروج موحّدة — 10 بطاقات في كل صفحة A4، قصّها على الخطوط`);
 }
 /** Full-screen preview with Print / Close; only its content is printed. */
 function showPrintOverlay(inner, note = "") {
@@ -570,18 +600,20 @@ function viewFollow() {
     ${isAdmin() ? '<button class="btn outline small no-print" id="fedit">✏️ المواد والأنشطة</button>' : ""}<button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
     ${f.key !== f.date ? '<span class="muted">جارٍ التحميل…</span>' : ""}</div>
   ${off ? `<div class="ev-banner">🕌 ${WEEKDAYS[isoDow(f.date) - 1]}: عطلة أسبوعية</div>` : ""}
+  <div class="toolbar no-print"><button class="btn small outline" id="ftoday">اليوم</button><button class="btn small outline" id="fyest">أمس</button></div>
   <div class="muted">اضغط الخانة: ✓ شارك ← ✗ غاب ← فارغ. الحفظ يظهر تلقائيًا من «الحفظ والمراجعة».</div>
   <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الطالب</th><th>الدوام</th><th>الحفظ</th>
-    ${subjects.map((x) => `<th>${esc(x)}</th>`).join("")}${activities.map((x) => `<th>🎯 ${esc(x)}</th>`).join("")}</tr></thead><tbody>
+    ${subjects.map((x) => `<th>${esc(x)}<br><button class="btn small outline no-print" data-fall="${esc(x)}" title="الكل شارك">الكل ✓</button></th>`).join("")}${activities.map((x) => `<th>🎯 ${esc(x)}<br><button class="btn small outline no-print" data-fall="${esc(x)}" title="الكل شارك">الكل ✓</button></th>`).join("")}<th class="no-print">الصف</th></tr></thead><tbody>
   ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(s.name)}</b><div class="muted" style="font-size:12px">${esc(s.group || "")}</div></td>
     <td>${esc(s.boarding || "—")}</td><td class="num">${f.key === f.date ? (f.quran.has(s.id) ? '<span class="chip ok">سُجّل</span>' : '<span class="chip no">—</span>') : ""}</td>
-    ${cols.map((c) => cell(s, c)).join("")}</tr>`).join("") || `<tr><td colspan="${4 + cols.length}" class="muted">لا يوجد طلاب</td></tr>`}
-  </tbody>${list.length ? `<tfoot><tr><td></td><td><b>المشاركون</b></td><td></td><td class="num">${list.filter((s) => f.quran.has(s.id)).length}</td>${cols.map((c) => `<td class="num">${tot(c)}</td>`).join("")}</tr></tfoot>` : ""}</table></div>`;
+    ${cols.map((c) => cell(s, c)).join("")}<td class="no-print"><button class="btn small outline" data-frow="${s.id}" title="كل المواد: شارك">✓ الكل</button> <button class="btn small outline" data-fclr="${s.id}" title="مسح">🧹</button></td></tr>`).join("") || `<tr><td colspan="${5 + cols.length}" class="muted">لا يوجد طلاب</td></tr>`}
+  </tbody>${list.length ? `<tfoot><tr><td></td><td><b>المشاركون</b></td><td></td><td class="num">${list.filter((s) => f.quran.has(s.id)).length}</td>${cols.map((c) => `<td class="num">${tot(c)}</td>`).join("")}<td class="no-print"></td></tr></tfoot>` : ""}</table></div>`;
 }
 const BOARDING_SELECT_FOLLOW = () => `<select id="fb"><option value="">كل أنواع الدوام</option>${BOARDING.map(([b]) => `<option ${state.follow.boarding === b ? "selected" : ""}>${b}</option>`).join("")}</select>`;
 bind.follow = () => {
   const f = state.follow, go = (d) => { f.date = d; render(); };
   $("#fd").onchange = (e) => e.target.value && go(e.target.value > today() ? today() : e.target.value);
+  $("#ftoday").onclick = () => go(today()); $("#fyest").onclick = () => go(dAdd(today(), -1));
   $("#fp").onclick = () => go(dAdd(f.date, -1)); $("#fn").onclick = () => go(dAdd(f.date, 1));
   $("#fg").onchange = (e) => { f.group = e.target.value; render(); }; $("#fb").onchange = (e) => { f.boarding = e.target.value; render(); };
   document.querySelectorAll("[data-fs]").forEach((b) => b.onclick = () => {
@@ -591,6 +623,20 @@ bind.follow = () => {
     setDoc(doc(db, "dailyFollow", `${f.date}_${s.id}`), { studentId: s.id, studentName: s.name, group: s.group || "", boarding: s.boarding || "", date: f.date,
       marks: { [item]: next }, updatedAt: new Date() }, { merge: true }).catch(fail);
   });
+  /** Set many marks at once (one batched write), e.g. "everyone took part in Maths". */
+  const bulk = (pairs, mark) => {
+    if (!pairs.length) return;
+    const batch = writeBatch(db);
+    pairs.forEach(([s, item]) => { f.marks[s.id] = { ...(f.marks[s.id] || {}), [item]: mark };
+      batch.set(doc(db, "dailyFollow", `${f.date}_${s.id}`), { studentId: s.id, studentName: s.name, group: s.group || "", boarding: s.boarding || "", date: f.date,
+        marks: { [item]: mark }, updatedAt: new Date() }, { merge: true }); });
+    render(); batch.commit().then(() => toast("تم")).catch(fail);
+  };
+  const shown = () => state.students.filter((s) => (s.status || ACTIVE) === ACTIVE && (!f.group || s.group === f.group) && (!f.boarding || s.boarding === f.boarding));
+  const allItems = () => { const { subjects, activities } = followItems(); return subjects.concat(activities); };
+  document.querySelectorAll("[data-fall]").forEach((b) => b.onclick = () => bulk(shown().map((s) => [s, b.dataset.fall]), "p"));
+  document.querySelectorAll("[data-frow]").forEach((b) => b.onclick = () => { const s = state.students.find((x) => x.id === b.dataset.frow); bulk(allItems().map((i) => [s, i]), "p"); });
+  document.querySelectorAll("[data-fclr]").forEach((b) => b.onclick = () => { const s = state.students.find((x) => x.id === b.dataset.fclr); bulk(allItems().map((i) => [s, i]), ""); });
   const ed = $("#fedit"); if (ed) ed.onclick = () => {
     const { subjects, activities } = followItems();
     openModal(`<h3>المواد والأنشطة</h3><label>المواد الدراسية (واحدة في كل سطر)</label><textarea id="fsb" rows="5">${esc(subjects.join("\n"))}</textarea>
@@ -974,11 +1020,11 @@ function viewStudents() {
   const list = filterStudents(state.students);
   return `<h1>الطلاب</h1><div class="sub">${state.students.length} طالب مسجل</div>
   <div class="toolbar"><input id="fq" placeholder="🔍 بحث بالاسم أو الهاتف" value="${esc(state.filters.q)}">${groupSelect()}${boardingSelect()}
-    <button class="btn" id="add">+ إضافة طالب</button><button class="btn outline" id="cards">🪪 بطاقات الطلاب</button><button class="btn outline" id="frimp">🔤 استيراد الأسماء الفرنسية</button><button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
+    <button class="btn" id="add">+ إضافة طالب</button><button class="btn outline" id="cards">🪪 بطاقات الطلاب</button>${isAdmin() ? `<button class="btn outline" id="permits">🚪 بطاقات الإذن (${state.students.filter((s) => s.exitPermit && (s.status || ACTIVE) === ACTIVE).length})</button>` : ""}<button class="btn outline" id="frimp">🔤 استيراد الأسماء الفرنسية</button><button class="btn outline no-print" onclick="window.print()">🖨️ طباعة</button>
     <span class="muted">${list.length} نتيجة</span></div>
   <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>الاسم</th><th>الجنس</th><th>الحلقة</th><th>الدوام</th><th>المعلم</th><th>هاتف ولي الأمر</th>
   <th class="num">الأحزاب</th>${isAdmin() ? '<th class="num">الرسوم الشهرية</th>' : ""}<th>الحالة</th><th class="no-print"></th></tr></thead><tbody>
-  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><span class="avatar">${safePhoto(s.photo) ? `<img src="${safePhoto(s.photo)}" alt="">` : ""}</span><b>${esc(s.name)}</b>${s.nameFr ? `<div class="fr muted" style="font-size:12px">${esc(s.nameFr)}</div>` : ""}</td><td>${esc(s.gender)}</td><td>${esc(s.group)}</td><td>${esc(s.boarding)}</td>
+  ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><span class="avatar">${safePhoto(s.photo) ? `<img src="${safePhoto(s.photo)}" alt="">` : ""}</span><b>${esc(s.name)}</b>${s.exitPermit ? ' <span title="له إذن خروج">🚪</span>' : ""}${s.nameFr ? `<div class="fr muted" style="font-size:12px">${esc(s.nameFr)}</div>` : ""}</td><td>${esc(s.gender)}</td><td>${esc(s.group)}</td><td>${esc(s.boarding)}</td>
     <td>${esc(s.teacher)}</td><td>${guardianPhone(s)}</td><td class="num">${s.hizbs || 0}/60</td>
     ${isAdmin() ? `<td class="num">${num(s.monthlyFee)}</td>` : ""}
     <td><span class="chip ${(s.status || ACTIVE) === ACTIVE ? "ok" : "gray"}">${esc(s.status || ACTIVE)}</span></td>
@@ -992,6 +1038,7 @@ bind.students = () => {
   bindFilters();
   $("#add").onclick = () => studentForm({ status: ACTIVE, enrollmentDate: today(), group: state.filters.group && state.filters.group !== "-" ? state.filters.group : "" });
   $("#frimp").onclick = importFrenchNames;
+  const pm = $("#permits"); if (pm) pm.onclick = () => printPermits(filterStudents(state.students).filter((s) => s.exitPermit && (s.status || ACTIVE) === ACTIVE));
   $("#cards").onclick = () => printCards(filterStudents(state.students).filter((s) => (s.status || ACTIVE) === ACTIVE));
   document.querySelectorAll("[data-card]").forEach((b) => b.onclick = () => printCards([state.students.find((s) => s.id === b.dataset.card)]));
   document.querySelectorAll("[data-cert]").forEach((b) => b.onclick = () => printCertificate(state.students.find((s) => s.id === b.dataset.cert)));
@@ -1076,6 +1123,7 @@ function studentForm(s) {
     <div class="row2"><div><label>المستوى</label><input id="lv" value="${esc(s.level)}"></div><div><label>العنوان</label><input id="ad" value="${esc(s.address)}"></div></div>
     ${isAdmin() ? `<div class="row2"><div><label>الرسوم الشهرية</label><input id="mf" type="number" min="0" value="${s.monthlyFee || ""}"></div>
     <div><label>رسوم التسجيل</label><input id="rf" type="number" min="0" value="${s.registrationFee || ""}"></div></div>` : ""}
+    ${isAdmin() ? `<label class="chk"><input type="checkbox" id="xp" ${s.exitPermit ? "checked" : ""}> 🚪 له إذن بالخروج (تُطبع له بطاقة الإذن)</label>` : ""}
     <label>الحالة</label><select id="st"><option ${s.status !== "متوقف" ? "selected" : ""}>نشط</option><option ${s.status === "متوقف" ? "selected" : ""}>متوقف</option></select>
     <div class="modal-actions"><button class="btn" id="save">حفظ</button><button class="btn outline" id="cancel">إلغاء</button></div>`, (b) => {
     b.querySelector("#gr").onchange = (e) => { const h = state.halaqat.find((x) => x.name === e.target.value); if (h?.teacher && !b.querySelector("#t").value) b.querySelector("#t").value = h.teacher; };
@@ -1086,7 +1134,7 @@ function studentForm(s) {
       if (!v("n")) { toast("اسم الطالب مطلوب"); return; }
       const data = { name: v("n"), nameFr: v("nfr"), gender: v("g"), group: v("gr"), boarding: v("bo"), birthDate: v("bd"), enrollmentDate: v("ed"), phone: v("ph"),
         teacher: v("t"), level: v("lv"), address: v("ad"), status: v("st"), updatedAt: new Date() };
-      if (isAdmin()) { data.monthlyFee = +v("mf") || 0; data.registrationFee = +v("rf") || 0; }
+      if (isAdmin()) { data.exitPermit = !!b.querySelector("#xp")?.checked; data.monthlyFee = +v("mf") || 0; data.registrationFee = +v("rf") || 0; }
       const ref = s.id ? doc(db, "students", s.id) : doc(collection(db, "students"));
       if (!s.id) data.hizbs = 0;
       const photo = getPhoto(); if (photo !== undefined) data.photo = photo;

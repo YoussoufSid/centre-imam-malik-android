@@ -48,7 +48,15 @@ fun FollowScreen(state: AppState) {
             items(list, key = { it.id }) { s ->
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(s.name, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            fun setAll(mark: String) {
+                                marks = marks + (s.id to columns.associateWith { mark })
+                                columns.forEach { state.saveFollowMark(s, date, it, mark) }
+                            }
+                            TextButton(onClick = { setAll("p") }) { Text("✓ الكل") }
+                            TextButton(onClick = { setAll("") }) { Text("🧹") }
+                        }
                         Text(listOf(s.group, s.boarding).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "—" } +
                             "  |  الحفظ: " + (if (s.id in quran) "سُجّل ✓" else "لم يُسجَّل"), fontSize = 12.sp, color = SubText)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

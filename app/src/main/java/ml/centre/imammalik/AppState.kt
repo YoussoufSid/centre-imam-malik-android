@@ -292,7 +292,7 @@ class AppState {
             "phone" to student.phone.trim(), "address" to student.address.trim(),
             "enrollmentDate" to student.enrollmentDate.trim(), "status" to student.status,
             "monthlyFee" to student.monthlyFee, "registrationFee" to student.registrationFee,
-            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "boarding" to student.boarding, "updatedAt" to Date()
+            "photo" to student.photo, "nameFr" to student.nameFr.trim(), "boarding" to student.boarding, "exitPermit" to student.exitPermit, "updatedAt" to Date()
         )
         // merge keeps fields edited elsewhere (e.g. hizb progress).
         val task = if (student.id.isBlank()) db.collection("students").document().set(data)
@@ -1080,7 +1080,8 @@ class AppState {
         registrationFee = d.getLong("registrationFee")?.toInt() ?: 0,
         photo = d.getString("photo") ?: "",
         nameFr = d.getString("nameFr") ?: "",
-        boarding = d.getString("boarding") ?: ""
+        boarding = d.getString("boarding") ?: "",
+        exitPermit = d.getBoolean("exitPermit") ?: false
     )
 
     private fun toAnnouncement(d: DocumentSnapshot) = Announcement(

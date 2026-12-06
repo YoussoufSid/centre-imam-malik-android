@@ -112,6 +112,7 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
     var addLog by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     var cardOpen by remember { mutableStateOf(false) }
+    var facesOpen by remember { mutableStateOf(false) }
     var payments by remember(student.id) { mutableStateOf(emptyList<Payment>()) }
     var grades by remember(student.id) { mutableStateOf(emptyList<Grade>()) }
     DisposableEffect(student.id) {
@@ -147,6 +148,7 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
                     InfoLine("المستوى", student.level)
                     InfoLine("الحلقة", student.group)
                     InfoLine("نوع الدوام", student.boarding)
+                    if (student.exitPermit) InfoLine("إذن الخروج", "🚪 مسموح")
                     InfoLine("المعلم", student.teacher)
                     InfoLine("العنوان", student.address)
                     InfoLine("تاريخ التسجيل", student.enrollmentDate)
@@ -186,8 +188,13 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
             }
         }
         if (me.isStaff) item {
-            OutlinedButton(onClick = { shareStudentCard(context, student) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { facesOpen = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Badge, null, tint = Green); Spacer(Modifier.width(6.dp)); Text("بطاقة الطالب (PDF)")
+            }
+        }
+        if (me.isAdmin && student.exitPermit) item {
+            OutlinedButton(onClick = { shareExitPermitCard(context, student) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.ExitToApp, null, tint = Color(0xFF8A1C1C)); Spacer(Modifier.width(6.dp)); Text("بطاقة إذن الخروج (PDF)")
             }
         }
         item {
@@ -220,6 +227,12 @@ fun StudentProfileScreen(state: AppState, me: AppUser, student: Student) {
             }
         }
     }
+    if (facesOpen) AlertDialog(
+        onDismissRequest = { facesOpen = false }, title = { Text("بطاقة الطالب") },
+        text = { Text("اختر شكل البطاقة:") },
+        confirmButton = { Button(onClick = { facesOpen = false; shareStudentCard(context, student, twoFaces = true) }) { Text("وجهان (أمامي + خلفي)") } },
+        dismissButton = { TextButton(onClick = { facesOpen = false; shareStudentCard(context, student) }) { Text("وجه واحد") } }
+    )
     if (addLog) LogDialog(state, initialStudent = student) { addLog = false }
     if (cardOpen) {
         val terms = Terms.filter { t -> grades.any { it.term == t } }
@@ -282,8 +295,9 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
     var photo by remember { mutableStateOf(existing?.photo ?: "") }
     var nameFr by remember { mutableStateOf(existing?.nameFr ?: "") }
     var boarding by remember { mutableStateOf(existing?.boarding ?: "") }
+    var exitPermit by remember { mutableStateOf(existing?.exitPermit ?: false) }
     val student = Student(existing?.id ?: "", name, gender, birthDate, level, group, teacher, phone, address, enrollmentDate, status,
-        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr, boarding = boarding)
+        hizbs = existing?.hizbs ?: 0, monthlyFee = fee.toIntOrNull() ?: 0, registrationFee = regFee.toIntOrNull() ?: 0, photo = photo, nameFr = nameFr, boarding = boarding, exitPermit = exitPermit)
 
     AlertDialog(
         onDismissRequest = close,
@@ -322,6 +336,9 @@ fun StudentDialog(state: AppState, existing: Student?, onDeleted: () -> Unit = {
                     "الرسوم الشهرية بالفرنك (اتركها فارغة للإعفاء)", KeyboardType.Number)
                 if (state.profile?.isAdmin == true) AppField(regFee, { v -> regFee = v.filter { it.isDigit() }.take(7) },
                     "رسوم التسجيل بالفرنك (مرة واحدة)", KeyboardType.Number)
+                if (state.profile?.isAdmin == true) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { exitPermit = !exitPermit }) {
+                    Checkbox(exitPermit, { exitPermit = it }); Text("🚪 له إذن بالخروج (تُطبع له بطاقة الإذن)")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("الحالة:", fontWeight = FontWeight.Bold)
                     listOf("نشط", "متوقف").forEach { st ->
