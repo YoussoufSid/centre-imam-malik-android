@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -112,6 +113,8 @@ suspend fun downloadUpdate(context: Context, onProgress: (Float) -> Unit): java.
 object UpdateState {
     var progress by mutableStateOf<Float?>(null)
     var installing by mutableStateOf(false)
+    /** A message to show on the home screen (tap to dismiss), e.g. when the update needs a one-time reinstall. */
+    var notice by mutableStateOf<String?>(null)
     var running = false
 }
 
@@ -150,6 +153,13 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             }
             PackageInstaller.STATUS_SUCCESS -> UpdateState.installing = false
+            // The person closed Android's confirmation: nothing more to do (do not open the browser behind their back).
+            PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateState.installing = false
+            // A different signing key (after the private key is activated): the old app must be deleted once.
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                UpdateState.installing = false
+                UpdateState.notice = "تعذّر التحديث لأن مفتاح توقيع التطبيق تغيّر. احذف التطبيق من الهاتف ثم ثبّته مرة واحدة من الرابط الثابت (بياناتك محفوظة في السحابة)."
+            }
             else -> { UpdateState.installing = false; openApkDownload(context) }   // blocked / failed: manual download
         }
     }
@@ -191,6 +201,12 @@ fun AutoUpdateDialog(latest: String, close: () -> Unit) {
 @Composable
 fun UpdateStatusCard(modifier: Modifier = Modifier) {
     val p = UpdateState.progress
+    UpdateState.notice?.let { n ->
+        Card(modifier.clickable { UpdateState.notice = null }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6))) {
+            Text(n + "\n(اضغط للإغلاق)", Modifier.padding(12.dp), color = Color(0xFF6D4C00), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     if (p == null && !UpdateState.installing) return
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Green)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {

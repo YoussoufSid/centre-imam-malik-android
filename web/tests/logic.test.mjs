@@ -114,3 +114,14 @@ test("French interface: whole-phrase translation, names untouched", async () => 
   assert.equal(trText("Hello 123"), "Hello 123");
   assert.equal(trText("هل تريد تسجيل الخروج؟"), "Voulez-vous vous déconnecter ?");
 });
+
+test("website files: the cache name and every asset share one version", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const v = /app\.js\?v=(\d+)/.exec(read("index.html"))[1];
+  assert.equal(/imam-malik-v(\d+)/.exec(read("sw.js"))[1], v, "sw.js cache name must follow the ?v= number");
+  for (const f of ["index.html", "app.js", "sw.js"]) {
+    const found = [...new Set([...read(f).matchAll(/\?v=(\d+)/g)].map((m) => m[1]))];
+    assert.deepEqual(found, [v], `${f} uses other versions: ${found}`);
+  }
+});

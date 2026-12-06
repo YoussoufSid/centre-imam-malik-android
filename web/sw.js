@@ -1,6 +1,6 @@
 // Service worker: lets the dashboard be installed as a desktop app and open without network.
 // Network-first for our own files (always the latest version when online), cache as fallback.
-const CACHE = "imam-malik-v32";
+const CACHE = "imam-malik-v33";
 const SHELL = ["./", "./index.html", "./styles.css?v=33", "./app.js?v=33", "./firebase-config.js?v=33", "./logo.png", "./building.jpg",
   "./icon-192.png", "./icon-512.png", "./manifest.webmanifest", "./vendor/qrcode.js", "./logic.js?v=33", "./i18n.js?v=33"];
 
